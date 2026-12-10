@@ -130,7 +130,7 @@ namespace RegimentsTacticalOrders.Installer
             };
 
             var subtitleLabel = CreateLabel(
-                "3D Vector NATO Vision & Threat Map  •  Shoot & Scoot  •  Spot & Pull Back  •  Hull-Down Crest",
+                "3D Vector NATO Map  •  Masked Move  •  Bounding Overwatch  •  Shoot & Scoot  •  Resupply  •  Slow-Mo",
                 _subtitleFont,
                 TextMuted,
                 new Point(23, 44));
@@ -559,7 +559,7 @@ namespace RegimentsTacticalOrders.Installer
             {
                 _feedbackBanner.ForeColor = TextMuted;
                 _feedbackBanner.Text = state.HasMod
-                    ? "In-game hotkeys: U (Vision Map) • Shift+U / F8 (Options) • Y (Shoot & Scoot) • G (Spot & Pull Back)"
+                    ? "Hotkeys: U (NATO Map) • F8 (Options) • G/J (Spot / Masked) • Y/Alt+Y (Scoot / Bound) • K (Resupply) • L (TOT) • \\ (Slow-Mo)"
                     : "Click 'Install Mod' to set up BepInEx and Regiments Tactical Orders in one step.";
             }
         }

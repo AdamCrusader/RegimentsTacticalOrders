@@ -2,7 +2,7 @@
 
 A lightweight, zero-bloat tactical QoL, 3D Cold War situational-awareness, combined-arms synchronization, and platoon maneuver-automation mod for **Regiments** (Steam & GOG).
 
-![NATO Tactical Vision & Stealth Cover Contours over Mühlhausen](docs/images/01_combined_nato_map.jpg)
+![Combined NATO Vision & Threat Map, Crisis Alert Pills & Tactical Orders HUD](docs/images/01_combined_nato_map.jpg)
 
 ---
 
@@ -38,13 +38,13 @@ Download **`RegimentsTacticalOrders_v2.5.1_PluginOnly.zip`** and extract `BepInE
 
 ## Screenshots
 
-| Bold NATO Contours & HUD Buttons | Subtle `Lines+Ticks` (0% Fill) Combat Style |
+| Single-Enemy 3D Threat Rings & Bounding Overwatch | Subtle `Lines+Ticks` (0% Fill) Combat Style |
 |---|---|
-| ![Combined Closeup & HUD Buttons](docs/images/02_combined_closeup.jpg) | ![Lines and Ticks Combat Mode](docs/images/04_friendly_blindspots.jpg) |
+| ![3D Enemy Threat Rings & Bounding Overwatch](docs/images/02_combined_closeup.jpg) | ![Lines and Ticks Combat Mode](docs/images/04_friendly_blindspots.jpg) |
 
-| Spotted Enemy Kill-Zones (`Soft Wash` Style) | Live In-Game Overlay & UX Settings (`Shift+U` / `F8`) |
+| Enemy Kill-Zones (`Soft Wash`), Counter-Battery CEP & `0.50x` Slow-Mo | Live `v2.5.1` Overlay & UX Settings (`Shift+U` / `F8`) |
 |---|---|
-| ![Enemy Kill-Zones](docs/images/03_enemy_killzones.jpg) | ![In-Game Settings Panel](docs/images/05_live_options_panel.jpg) |
+| ![Enemy Kill-Zones & Counter-Battery Recon](docs/images/03_enemy_killzones.jpg) | ![In-Game Settings Panel](docs/images/05_live_options_panel.jpg) |
 
 ---
 
