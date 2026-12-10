@@ -17,6 +17,8 @@ Pick whichever way you prefer—**BepInEx 5.4.23.6 (x64) is already bundled insi
 3. Setup automatically finds your **Steam** or **GOG** `Regiments` folder across all drives. Click **Install Mod**.
 4. Launch **Regiments** normally! *(Run `Setup.exe` again anytime to **Update** or **Uninstall** in one click.)*
 
+![1-Click Offline Windows Setup & Uninstaller](docs/images/06_setup_installer.png)
+
 ### Option B — Single Drop-In `.zip` *(No `.exe` / Manual / Steam Deck)*
 1. Download **`RegimentsTacticalOrders_v2.2.1_AllInOne.zip`** from the [**Releases page**](https://github.com/AdamCrusader/RegimentsTacticalOrders/releases/latest).
 2. Open your `Regiments` installation folder (where `Regiments.exe` sits):
@@ -40,7 +42,7 @@ Download **`RegimentsTacticalOrders_v2.2.1_PluginOnly.zip`** and extract `BepInE
 |---|---|
 | ![Combined Closeup & HUD Buttons](docs/images/02_combined_closeup.jpg) | ![Lines and Ticks Combat Mode](docs/images/04_friendly_blindspots.jpg) |
 
-| Spotted Enemy Kill-Zones | Live In-Game Overlay & UX Settings (`Shift+U` / `F8`) |
+| Spotted Enemy Kill-Zones (`Soft Wash` Style) | Live In-Game Overlay & UX Settings (`Shift+U` / `F8`) |
 |---|---|
 | ![Enemy Kill-Zones](docs/images/03_enemy_killzones.jpg) | ![In-Game Settings Panel](docs/images/05_live_options_panel.jpg) |
 

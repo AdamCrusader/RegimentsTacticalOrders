@@ -22,8 +22,37 @@ namespace RegimentsTacticalOrders.Installer
         private static readonly Color AccentBlue = Color.FromArgb(47, 129, 247);
         private static readonly Color AccentGreen = Color.FromArgb(46, 160, 67);
         private static readonly Color AccentAmber = Color.FromArgb(210, 153, 34);
-        private static readonly Color AccentRed = Color.FromArgb(218, 54, 51);
         private static readonly Color ButtonSecondaryBg = Color.FromArgb(38, 46, 58);
+        private static readonly Color ButtonDisabledBg = Color.FromArgb(24, 30, 38);
+        private static readonly Color ButtonDisabledFg = Color.FromArgb(108, 118, 130);
+
+        private sealed class DarkButton : Button
+        {
+            protected override void OnPaint(PaintEventArgs pevent)
+            {
+                if (Enabled)
+                {
+                    base.OnPaint(pevent);
+                    return;
+                }
+
+                Rectangle rect = ClientRectangle;
+                using (var bgBrush = new SolidBrush(ButtonDisabledBg))
+                using (var borderPen = new Pen(BorderCol, 1f))
+                {
+                    pevent.Graphics.FillRectangle(bgBrush, rect);
+                    pevent.Graphics.DrawRectangle(borderPen, 0, 0, Math.Max(0, rect.Width - 1), Math.Max(0, rect.Height - 1));
+                }
+
+                TextRenderer.DrawText(
+                    pevent.Graphics,
+                    Text,
+                    Font,
+                    rect,
+                    ButtonDisabledFg,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+            }
+        }
 
         private readonly ModInstallerService _service;
         private readonly GameLocationResult _initialDetected;
@@ -43,9 +72,13 @@ namespace RegimentsTacticalOrders.Installer
         private readonly Font _subtitleFont;
         private readonly Font _sectionFont;
         private readonly Font _bodyFont;
+        private readonly Font _smallFont;
+        private readonly Font _inputFont;
         private readonly Font _boldButtonFont;
 
         public string CurrentValidationText => _validationLabel?.Text ?? string.Empty;
+
+        public InstallerForm() : this(null, null, null) { }
 
         public InstallerForm(string initialDirOverride = null, ModInstallerService service = null, GameLocationResult initialLocation = null)
         {
@@ -55,6 +88,8 @@ namespace RegimentsTacticalOrders.Installer
             _subtitleFont = new Font("Segoe UI", 9f, FontStyle.Regular);
             _sectionFont = new Font("Segoe UI Semibold", 9f, FontStyle.Bold);
             _bodyFont = new Font("Segoe UI", 9f, FontStyle.Regular);
+            _smallFont = new Font("Segoe UI", 8.5f, FontStyle.Regular);
+            _inputFont = new Font("Segoe UI", 9.5f, FontStyle.Regular);
             _boldButtonFont = new Font("Segoe UI Semibold", 9.5f, FontStyle.Bold);
 
             Text = $"Regiments Tactical Orders Setup (v{ModInstallerService.BundledModVersion})";
@@ -74,42 +109,36 @@ namespace RegimentsTacticalOrders.Installer
             // Header Panel
             var headerPanel = new Panel
             {
-                Location = new Point(0, 0),
-                Size = new Size(600, 74),
+                Dock = DockStyle.Top,
+                Size = new Size(ClientSize.Width, 74),
                 BackColor = CardBg
             };
 
-            var titleLabel = new Label
-            {
-                Text = "REGIMENTS TACTICAL ORDERS",
-                Font = _titleFont,
-                ForeColor = TextPrimary,
-                AutoSize = true,
-                Location = new Point(22, 14)
-            };
+            var titleLabel = CreateLabel("REGIMENTS TACTICAL ORDERS", _titleFont, TextPrimary, new Point(22, 14));
 
             var versionBadge = new Label
             {
                 Text = $"v{ModInstallerService.BundledModVersion} • Offline Setup",
                 Font = _sectionFont,
                 ForeColor = Color.FromArgb(121, 192, 255),
-                AutoSize = true,
-                Location = new Point(432, 19)
+                AutoSize = false,
+                TextAlign = ContentAlignment.MiddleRight,
+                UseMnemonic = false,
+                Location = new Point(380, 17),
+                Size = new Size(198, 22),
+                Anchor = AnchorStyles.Top | AnchorStyles.Right
             };
 
-            var subtitleLabel = new Label
-            {
-                Text = "3D Vector NATO Vision & Threat Map  •  Shoot & Scoot  •  Spot & Pull Back  •  Hull-Down Crest",
-                Font = _subtitleFont,
-                ForeColor = TextMuted,
-                AutoSize = true,
-                Location = new Point(23, 44)
-            };
+            var subtitleLabel = CreateLabel(
+                "3D Vector NATO Vision & Threat Map  •  Shoot & Scoot  •  Spot & Pull Back  •  Hull-Down Crest",
+                _subtitleFont,
+                TextMuted,
+                new Point(23, 44));
 
             var headerRule = new Panel
             {
-                Location = new Point(0, 73),
-                Size = new Size(600, 1),
+                Dock = DockStyle.Bottom,
+                Height = 1,
                 BackColor = BorderCol
             };
 
@@ -120,21 +149,13 @@ namespace RegimentsTacticalOrders.Installer
             Controls.Add(headerPanel);
 
             // Folder Selection Section
-            var folderHeading = new Label
-            {
-                Text = "Regiments Game Folder:",
-                Font = _sectionFont,
-                ForeColor = TextPrimary,
-                AutoSize = true,
-                Location = new Point(22, 92)
-            };
-            Controls.Add(folderHeading);
+            Controls.Add(CreateLabel("Regiments Game Folder:", _sectionFont, TextPrimary, new Point(22, 92)));
 
             _pathBox = new TextBox
             {
                 Location = new Point(22, 116),
                 Size = new Size(462, 27),
-                Font = new Font("Segoe UI", 9.5f),
+                Font = _inputFont,
                 BackColor = InputBg,
                 ForeColor = TextPrimary,
                 BorderStyle = BorderStyle.FixedSingle
@@ -151,6 +172,7 @@ namespace RegimentsTacticalOrders.Installer
                 Text = "Checking installation path...",
                 Font = _bodyFont,
                 ForeColor = TextMuted,
+                UseMnemonic = false,
                 AutoSize = false,
                 Location = new Point(22, 148),
                 Size = new Size(556, 20)
@@ -166,60 +188,32 @@ namespace RegimentsTacticalOrders.Installer
                 BorderStyle = BorderStyle.FixedSingle
             };
 
-            var statusCaption = new Label
-            {
-                Text = "Current Status:",
-                Font = _sectionFont,
-                ForeColor = TextMuted,
-                AutoSize = true,
-                Location = new Point(14, 14)
-            };
-
-            _statusDotLabel = new Label
-            {
-                Text = "●",
-                Font = _sectionFont,
-                ForeColor = TextMuted,
-                AutoSize = true,
-                Location = new Point(126, 13)
-            };
+            var statusCaption = CreateLabel("Current Status:", _sectionFont, TextMuted, new Point(14, 14));
+            _statusDotLabel = CreateLabel("●", _sectionFont, TextMuted, new Point(126, 13));
 
             _statusTextLabel = new Label
             {
                 Text = "Not Installed",
                 Font = _sectionFont,
                 ForeColor = TextPrimary,
+                UseMnemonic = false,
                 AutoSize = false,
                 Location = new Point(144, 14),
                 Size = new Size(398, 20)
             };
 
-            var loaderCaption = new Label
-            {
-                Text = "Bundled Loader:",
-                Font = _bodyFont,
-                ForeColor = TextMuted,
-                AutoSize = true,
-                Location = new Point(14, 42)
-            };
+            var loaderCaption = CreateLabel("Bundled Loader:", _bodyFont, TextMuted, new Point(14, 42));
+            var loaderValue = CreateLabel(
+                $"BepInEx {ModInstallerService.BundledBepInExVersion} (win_x64) — No extra downloads required",
+                _bodyFont,
+                TextPrimary,
+                new Point(128, 42));
 
-            var loaderValue = new Label
-            {
-                Text = $"BepInEx {ModInstallerService.BundledBepInExVersion} (win_x64) — No extra downloads required",
-                Font = _bodyFont,
-                ForeColor = TextPrimary,
-                AutoSize = true,
-                Location = new Point(128, 42)
-            };
-
-            var saveNote = new Label
-            {
-                Text = "Safe Install: Your Regiments campaign & operational save files are never modified.",
-                Font = new Font("Segoe UI", 8.5f),
-                ForeColor = TextMuted,
-                AutoSize = true,
-                Location = new Point(14, 69)
-            };
+            var saveNote = CreateLabel(
+                "Safe Install: Your Regiments campaign & operational save files are never modified.",
+                _smallFont,
+                TextMuted,
+                new Point(14, 69));
 
             statusCard.Controls.Add(statusCaption);
             statusCard.Controls.Add(_statusDotLabel);
@@ -235,6 +229,7 @@ namespace RegimentsTacticalOrders.Installer
                 Text = "Also delete saved hotkeys & overlay visual settings on uninstall",
                 Font = _bodyFont,
                 ForeColor = TextMuted,
+                UseMnemonic = false,
                 AutoSize = true,
                 Location = new Point(24, 286),
                 Checked = false
@@ -247,6 +242,7 @@ namespace RegimentsTacticalOrders.Installer
                 Text = "Ready.",
                 Font = _bodyFont,
                 ForeColor = TextMuted,
+                UseMnemonic = false,
                 AutoSize = false,
                 Location = new Point(22, 318),
                 Size = new Size(556, 36)
@@ -274,6 +270,13 @@ namespace RegimentsTacticalOrders.Installer
                 _pathBox.Text = _initialDetected.RootPath;
 
             RefreshStatusView(clearFeedback: true);
+
+            Shown += (_, __) =>
+            {
+                _pathBox.SelectionStart = 0;
+                _pathBox.SelectionLength = 0;
+                ActiveControl = _installButton.Enabled ? (Control)_installButton : _browseButton;
+            };
         }
 
         protected override void Dispose(bool disposing)
@@ -285,14 +288,29 @@ namespace RegimentsTacticalOrders.Installer
                 _subtitleFont?.Dispose();
                 _sectionFont?.Dispose();
                 _bodyFont?.Dispose();
+                _smallFont?.Dispose();
+                _inputFont?.Dispose();
                 _boldButtonFont?.Dispose();
             }
             base.Dispose(disposing);
         }
 
+        private static Label CreateLabel(string text, Font font, Color foreColor, Point location)
+        {
+            return new Label
+            {
+                Text = text,
+                Font = font,
+                ForeColor = foreColor,
+                UseMnemonic = false,
+                AutoSize = true,
+                Location = location
+            };
+        }
+
         private static Button CreateStyledButton(string text, Point location, Size size, Color backColor, Color foreColor, Font font)
         {
-            var btn = new Button
+            var btn = new DarkButton
             {
                 Text = text,
                 Location = location,
@@ -300,6 +318,7 @@ namespace RegimentsTacticalOrders.Installer
                 BackColor = backColor,
                 ForeColor = foreColor,
                 Font = font,
+                UseMnemonic = false,
                 FlatStyle = FlatStyle.Flat,
                 Cursor = Cursors.Hand,
                 UseVisualStyleBackColor = false
@@ -350,7 +369,7 @@ namespace RegimentsTacticalOrders.Installer
                 Cursor = Cursors.Default;
             }
 
-            HandleOperationResult(res, normalized, CliAction.Install);
+            HandleOperationResult(res, normalized);
         }
 
         private void OnUninstallClicked(object sender, EventArgs e)
@@ -382,10 +401,10 @@ namespace RegimentsTacticalOrders.Installer
                 Cursor = Cursors.Default;
             }
 
-            HandleOperationResult(res, normalized, CliAction.Uninstall);
+            HandleOperationResult(res, normalized);
         }
 
-        private void HandleOperationResult(OperationResult res, string targetDir, CliAction attemptedAction)
+        private void HandleOperationResult(OperationResult res, string targetDir)
         {
             if (res.Success)
             {
@@ -453,6 +472,7 @@ namespace RegimentsTacticalOrders.Installer
             GameLocationResult validation = string.IsNullOrWhiteSpace(_pathBox.Text) && _initialDetected != null && !_initialDetected.IsValid
                 ? _initialDetected
                 : GameLocator.ValidateGameRoot(_pathBox.Text, source);
+
             if (!validation.IsValid)
             {
                 _validationLabel.ForeColor = string.IsNullOrWhiteSpace(_pathBox.Text) ? AccentAmber : Color.FromArgb(248, 81, 73);
@@ -558,12 +578,9 @@ namespace RegimentsTacticalOrders.Installer
                     using (var threatPen = new Pen(Color.FromArgb(248, 81, 73), 1.8f))
                     using (var tickPen = new Pen(Color.FromArgb(121, 192, 255), 1.5f))
                     {
-                        // Outer NATO frame
                         g.DrawRectangle(borderPen, 2, 2, 27, 27);
-                        // Diagonal NATO armour/recon symbol lines + contour arc
                         g.DrawEllipse(borderPen, 6, 8, 19, 15);
                         g.DrawArc(threatPen, 4, 4, 23, 23, 200, 110);
-                        // Crosshair ticks
                         g.DrawLine(tickPen, 16, 4, 16, 9);
                         g.DrawLine(tickPen, 16, 23, 16, 28);
                         g.DrawLine(tickPen, 4, 16, 9, 16);

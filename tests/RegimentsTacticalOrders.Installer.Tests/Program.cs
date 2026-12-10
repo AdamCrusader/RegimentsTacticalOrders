@@ -111,6 +111,7 @@ namespace RegimentsTacticalOrders.Installer.Tests
                 ("Test_CollectOtherDlls_ContinuesSafelyWhenSubfolderEnumerationFails", Test_CollectOtherDlls_ContinuesSafelyWhenSubfolderEnumerationFails),
                 ("Test_InstallOrUpdate_VerifiesExtractedFileByteSizesAndDetectsMismatch", Test_InstallOrUpdate_VerifiesExtractedFileByteSizesAndDetectsMismatch),
                 ("Test_BundledModVersion_ReadsFromAssemblyMetadataSingleSource", Test_BundledModVersion_ReadsFromAssemblyMetadataSingleSource),
+                ("Test_InstallerForm_LabelsDisableMnemonicsSoAmpersandsRenderCleanly", Test_InstallerForm_LabelsDisableMnemonicsSoAmpersandsRenderCleanly),
             };
 
             int passed = 0;
@@ -652,6 +653,35 @@ namespace RegimentsTacticalOrders.Installer.Tests
             string resolved = ModInstallerService.ResolveAssemblyModVersion(typeof(ModInstallerService).Assembly);
             Assert.Equal(ModInstallerService.BundledModVersion, resolved);
             Assert.Equal("2.2.1", resolved);
+        }
+
+        private static void Test_InstallerForm_LabelsDisableMnemonicsSoAmpersandsRenderCleanly()
+        {
+            using (var tmp = new TempDirectory())
+            {
+                string gameRoot = CreateFakeRegimentsRoot(tmp.Path);
+                ModInstallerService svc = CreateTestService();
+                using (var form = new InstallerForm(gameRoot, svc))
+                {
+                    foreach (System.Windows.Forms.Control ctrl in EnumerateAllControls(form))
+                    {
+                        if (ctrl is System.Windows.Forms.Label lbl && lbl.Text.Contains("&"))
+                            Assert.False(lbl.UseMnemonic, $"Label '{lbl.Text}' must set UseMnemonic=false so '&' is not swallowed.");
+                        if (ctrl is System.Windows.Forms.CheckBox chk && chk.Text.Contains("&"))
+                            Assert.False(chk.UseMnemonic, $"CheckBox '{chk.Text}' must set UseMnemonic=false so '&' is not swallowed.");
+                    }
+                }
+            }
+        }
+
+        private static IEnumerable<System.Windows.Forms.Control> EnumerateAllControls(System.Windows.Forms.Control parent)
+        {
+            foreach (System.Windows.Forms.Control child in parent.Controls)
+            {
+                yield return child;
+                foreach (System.Windows.Forms.Control grand in EnumerateAllControls(child))
+                    yield return grand;
+            }
         }
     }
 }
