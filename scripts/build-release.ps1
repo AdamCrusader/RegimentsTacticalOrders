@@ -1,0 +1,396 @@
+﻿param(
+    [string]$BepInExZipPath = ""
+)
+
+$ErrorActionPreference = "Stop"
+Set-StrictMode -Version Latest
+
+Add-Type -AssemblyName System.IO.Compression
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+Add-Type -AssemblyName System.Drawing
+
+$RepoRoot = Split-Path -Parent $PSScriptRoot
+Push-Location $RepoRoot
+
+try {
+    Write-Host "=== Regiments Tactical Orders Release Builder ===" -ForegroundColor Cyan
+
+    # 1. Verify single-source version match between .csproj and Plugin.cs
+    [xml]$csprojXml = Get-Content (Join-Path $RepoRoot "RegimentsTacticalOrders.csproj")
+    $csprojVersion = ($csprojXml.Project.PropertyGroup.Version | Select-Object -First 1).Trim()
+    $pluginContent = Get-Content (Join-Path $RepoRoot "Plugin.cs") -Raw
+    if ($pluginContent -notmatch 'PluginVersion\s*=\s*"([^"]+)"') {
+        throw "Could not parse PluginVersion from Plugin.cs"
+    }
+    $pluginVersion = $Matches[1].Trim()
+    if ($csprojVersion -ne $pluginVersion) {
+        throw "Version mismatch: RegimentsTacticalOrders.csproj ($csprojVersion) != Plugin.cs ($pluginVersion)"
+    }
+    $Version = $csprojVersion
+    Write-Host "[1/8] Verified version: v$Version" -ForegroundColor Green
+
+    # 2. Ensure & verify BepInEx 5.4.23.6 (win_x64)
+    $ExpectedBepInExSha256 = "6C57A714A892EFB4E9E1FEF63D608A3391F30EC984031C465404E4EE381A0755"
+    $BepInExUrl = "https://github.com/BepInEx/BepInEx/releases/download/v5.4.23.6/BepInEx_win_x64_5.4.23.6.zip"
+    $VendorDir = Join-Path $RepoRoot "vendor"
+    New-Item -ItemType Directory -Force -Path $VendorDir | Out-Null
+    $VendorZip = Join-Path $VendorDir "BepInEx_win_x64_5.4.23.6.zip"
+
+    if (-not [string]::IsNullOrWhiteSpace($BepInExZipPath) -and (Test-Path $BepInExZipPath)) {
+        Copy-Item -Path $BepInExZipPath -Destination $VendorZip -Force
+    }
+
+    if (-not (Test-Path $VendorZip)) {
+        Write-Host "Downloading BepInEx 5.4.23.6 from official GitHub release..." -ForegroundColor Yellow
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+        Invoke-WebRequest -Uri $BepInExUrl -OutFile $VendorZip -UseBasicParsing
+    }
+
+    $actualHash = (Get-FileHash -Path $VendorZip -Algorithm SHA256).Hash.ToUpperInvariant()
+    if ($actualHash -ne $ExpectedBepInExSha256) {
+        throw "BepInEx SHA-256 mismatch! Expected $ExpectedBepInExSha256, got $actualHash"
+    }
+    Write-Host "[2/8] Verified BepInEx_win_x64_5.4.23.6.zip SHA-256 ($actualHash)" -ForegroundColor Green
+
+    # 3. Build & run unit test suite
+    Write-Host "[3/8] Building and running installer unit tests..." -ForegroundColor Cyan
+    & dotnet build (Join-Path $RepoRoot "tests\RegimentsTacticalOrders.Installer.Tests\RegimentsTacticalOrders.Installer.Tests.csproj") -c Release --nologo -v quiet
+    if ($LASTEXITCODE -ne 0) { throw "Unit test project build failed." }
+
+    $TestExe = Join-Path $RepoRoot "tests\RegimentsTacticalOrders.Installer.Tests\bin\Release\net472\RegimentsTacticalOrders.Installer.Tests.exe"
+    & $TestExe
+    if ($LASTEXITCODE -ne 0) { throw "Installer unit tests failed." }
+
+    # 4. Build Mod DLL (without mutating live game folder)
+    Write-Host "[4/8] Building RegimentsTacticalOrders.dll (Release)..." -ForegroundColor Cyan
+    & dotnet build (Join-Path $RepoRoot "RegimentsTacticalOrders.csproj") -c Release -p:DeployToGame=false --nologo -v quiet
+    if ($LASTEXITCODE -ne 0) { throw "Mod DLL build failed." }
+
+    $ModDllPath = Join-Path $RepoRoot "bin\Release\net472\RegimentsTacticalOrders.dll"
+    if (-not (Test-Path $ModDllPath)) { throw "Compiled Mod DLL not found at $ModDllPath" }
+
+    # Helper: write POSIX forward-slash zip archives (Windows + Steam Deck / Linux compatible)
+    function New-NormalizedZip {
+        param(
+            [string]$SourceDir,
+            [string]$DestinationZip
+        )
+        if (Test-Path $DestinationZip) { Remove-Item $DestinationZip -Force }
+        $parent = Split-Path -Parent $DestinationZip
+        if (-not (Test-Path $parent)) { New-Item -ItemType Directory -Force -Path $parent | Out-Null }
+
+        $baseFull = [System.IO.Path]::GetFullPath($SourceDir).TrimEnd('\', '/') + [System.IO.Path]::DirectorySeparatorChar
+        $fs = [System.IO.File]::Open($DestinationZip, [System.IO.FileMode]::Create, [System.IO.FileAccess]::ReadWrite)
+        try {
+            $zip = New-Object System.IO.Compression.ZipArchive($fs, [System.IO.Compression.ZipArchiveMode]::Create, $false)
+            try {
+                $files = Get-ChildItem -Path $SourceDir -Recurse -File | Sort-Object FullName
+                foreach ($f in $files) {
+                    $rel = $f.FullName.Substring($baseFull.Length).Replace('\', '/')
+                    [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+                        $zip,
+                        $f.FullName,
+                        $rel,
+                        [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
+                }
+            } finally {
+                $zip.Dispose()
+            }
+        } finally {
+            $fs.Dispose()
+        }
+    }
+
+    # Helper: generate crisp 32x32 + 48x48 PNG-encoded .ico for Setup.exe in Windows Explorer
+    function New-TacticalIconFile {
+        param([string]$OutIcoPath)
+        $parent = Split-Path -Parent $OutIcoPath
+        if (-not (Test-Path $parent)) { New-Item -ItemType Directory -Force -Path $parent | Out-Null }
+
+        $sizes = @(32, 48)
+        $pngPayloads = New-Object System.Collections.Generic.List[byte[]]
+
+        foreach ($sz in $sizes) {
+            $bmp = New-Object System.Drawing.Bitmap($sz, $sz)
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            try {
+                $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+                $g.Clear([System.Drawing.Color]::FromArgb(18, 25, 34))
+                $scale = $sz / 32.0
+
+                $borderPen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(72, 149, 239), [float](2.0 * $scale))
+                $threatPen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(248, 81, 73), [float](1.8 * $scale))
+                $tickPen   = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(121, 192, 255), [float](1.5 * $scale))
+                try {
+                    $g.DrawRectangle($borderPen, [float](2 * $scale), [float](2 * $scale), [float](27 * $scale), [float](27 * $scale))
+                    $g.DrawEllipse($borderPen, [float](6 * $scale), [float](8 * $scale), [float](19 * $scale), [float](15 * $scale))
+                    $g.DrawArc($threatPen, [float](4 * $scale), [float](4 * $scale), [float](23 * $scale), [float](23 * $scale), 200, 110)
+                    $g.DrawLine($tickPen, [float](16 * $scale), [float](4 * $scale), [float](16 * $scale), [float](9 * $scale))
+                    $g.DrawLine($tickPen, [float](16 * $scale), [float](23 * $scale), [float](16 * $scale), [float](28 * $scale))
+                    $g.DrawLine($tickPen, [float](4 * $scale), [float](16 * $scale), [float](9 * $scale), [float](16 * $scale))
+                    $g.DrawLine($tickPen, [float](23 * $scale), [float](16 * $scale), [float](28 * $scale), [float](16 * $scale))
+                } finally {
+                    $borderPen.Dispose()
+                    $threatPen.Dispose()
+                    $tickPen.Dispose()
+                }
+
+                $ms = New-Object System.IO.MemoryStream
+                $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
+                $pngPayloads.Add($ms.ToArray())
+                $ms.Dispose()
+            } finally {
+                $g.Dispose()
+                $bmp.Dispose()
+            }
+        }
+
+        $icoStream = [System.IO.File]::Open($OutIcoPath, [System.IO.FileMode]::Create, [System.IO.FileAccess]::Write)
+        $bw = New-Object System.IO.BinaryWriter($icoStream)
+        try {
+            # ICONDIR header
+            $bw.Write([uint16]0)
+            $bw.Write([uint16]1)
+            $bw.Write([uint16]$sizes.Count)
+
+            $offset = 6 + (16 * $sizes.Count)
+            for ($i = 0; $i -lt $sizes.Count; $i++) {
+                $sz = [byte]$sizes[$i]
+                $bytes = $pngPayloads[$i]
+                $bw.Write($sz)                 # width
+                $bw.Write($sz)                 # height
+                $bw.Write([byte]0)             # palette
+                $bw.Write([byte]0)             # reserved
+                $bw.Write([uint16]1)           # color planes
+                $bw.Write([uint16]32)          # bpp
+                $bw.Write([uint32]$bytes.Length)
+                $bw.Write([uint32]$offset)
+                $offset += $bytes.Length
+            }
+
+            for ($i = 0; $i -lt $sizes.Count; $i++) {
+                $bw.Write($pngPayloads[$i])
+            }
+        } finally {
+            $bw.Dispose()
+            $icoStream.Dispose()
+        }
+    }
+
+    # 5. Stage & build payload.zip, AllInOne.zip (Option B), and PluginOnly.zip
+    Write-Host "[5/8] Staging release archives (AllInOne.zip, PluginOnly.zip, embedded payload.zip)..." -ForegroundColor Cyan
+    $StageRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("rto_release_stage_" + [guid]::NewGuid().ToString("N"))
+    $PayloadStage = Join-Path $StageRoot "payload"
+    $AllInOneStage = Join-Path $StageRoot "allinone"
+    $PluginOnlyStage = Join-Path $StageRoot "pluginonly"
+
+    $ReleaseDir = Join-Path $RepoRoot "Release"
+    New-Item -ItemType Directory -Force -Path $ReleaseDir | Out-Null
+
+    try {
+        # Extract verbatim BepInEx 5.4.23.6 into PayloadStage & AllInOneStage
+        [System.IO.Compression.ZipFile]::ExtractToDirectory($VendorZip, $PayloadStage)
+        [System.IO.Compression.ZipFile]::ExtractToDirectory($VendorZip, $AllInOneStage)
+
+        foreach ($dir in @($PayloadStage, $AllInOneStage, $PluginOnlyStage)) {
+            $pDir = Join-Path $dir "BepInEx\plugins"
+            New-Item -ItemType Directory -Force -Path $pDir | Out-Null
+            Copy-Item -Path $ModDllPath -Destination (Join-Path $pDir "RegimentsTacticalOrders.dll") -Force
+        }
+
+        # Embedded payload gets license beside plugin DLL
+        Copy-Item -Path (Join-Path $RepoRoot "THIRD_PARTY_LICENSES.txt") `
+                  -Destination (Join-Path $PayloadStage "BepInEx\plugins\RegimentsTacticalOrders.THIRD_PARTY_LICENSES.txt") -Force
+
+        # Zip distributions get README.md, LICENSE, and THIRD_PARTY_LICENSES.txt at archive root
+        foreach ($zipStage in @($AllInOneStage, $PluginOnlyStage)) {
+            Copy-Item -Path (Join-Path $RepoRoot "README.md") -Destination (Join-Path $zipStage "README.md") -Force
+            Copy-Item -Path (Join-Path $RepoRoot "LICENSE") -Destination (Join-Path $zipStage "LICENSE.txt") -Force
+            Copy-Item -Path (Join-Path $RepoRoot "THIRD_PARTY_LICENSES.txt") -Destination (Join-Path $zipStage "THIRD_PARTY_LICENSES.txt") -Force
+        }
+
+        $InstallerObjDir = Join-Path $RepoRoot "installer\obj"
+        New-Item -ItemType Directory -Force -Path $InstallerObjDir | Out-Null
+        $PayloadZipPath = Join-Path $InstallerObjDir "payload.zip"
+        $AppIconPath = Join-Path $InstallerObjDir "tactical.ico"
+
+        New-NormalizedZip -SourceDir $PayloadStage -DestinationZip $PayloadZipPath
+        New-TacticalIconFile -OutIcoPath $AppIconPath
+
+        $AllInOneZip = Join-Path $ReleaseDir "RegimentsTacticalOrders_v${Version}_AllInOne.zip"
+        $PluginOnlyZip = Join-Path $ReleaseDir "RegimentsTacticalOrders_v${Version}_PluginOnly.zip"
+        $SetupExe = Join-Path $ReleaseDir "RegimentsTacticalOrders_v${Version}_Setup.exe"
+
+        New-NormalizedZip -SourceDir $AllInOneStage -DestinationZip $AllInOneZip
+        New-NormalizedZip -SourceDir $PluginOnlyStage -DestinationZip $PluginOnlyZip
+
+        # 6. Build standalone Setup.exe with embedded payload.zip + custom icon
+        Write-Host "[6/8] Building standalone Setup.exe (Option A)..." -ForegroundColor Cyan
+        & dotnet build (Join-Path $RepoRoot "installer\RegimentsTacticalOrders.Installer.csproj") `
+            -c Release `
+            -p:PayloadZipPath="$PayloadZipPath" `
+            -p:AppIconPath="$AppIconPath" `
+            --no-incremental `
+            --nologo -v quiet
+        if ($LASTEXITCODE -ne 0) { throw "Setup.exe build failed." }
+
+        $BuiltSetupExe = Join-Path $RepoRoot "installer\bin\Release\net472\RegimentsTacticalOrders_Setup.exe"
+        Copy-Item -Path $BuiltSetupExe -Destination $SetupExe -Force
+
+        # Remove legacy pre-packaging zip if present
+        $LegacyZip = Join-Path $ReleaseDir "RegimentsTacticalOrders_v${Version}.zip"
+        if (Test-Path $LegacyZip) { Remove-Item $LegacyZip -Force }
+
+        # 7. Generate SHA256SUMS.txt & release_notes_v<Version>.md
+        Write-Host "[7/8] Generating SHA256SUMS.txt and GitHub release notes..." -ForegroundColor Cyan
+        $Artifacts = @($SetupExe, $AllInOneZip, $PluginOnlyZip)
+        $ShaLines = foreach ($art in $Artifacts) {
+            $h = (Get-FileHash -Path $art -Algorithm SHA256).Hash.ToLowerInvariant()
+            $n = Split-Path -Leaf $art
+            "$h  $n"
+        }
+        $ShaFile = Join-Path $ReleaseDir "SHA256SUMS.txt"
+        [System.IO.File]::WriteAllLines($ShaFile, $ShaLines, (New-Object System.Text.UTF8Encoding($false)))
+
+        $SetupHash = (Get-FileHash -Path $SetupExe -Algorithm SHA256).Hash.ToLowerInvariant()
+        $AllInOneHash = (Get-FileHash -Path $AllInOneZip -Algorithm SHA256).Hash.ToLowerInvariant()
+        $PluginOnlyHash = (Get-FileHash -Path $PluginOnlyZip -Algorithm SHA256).Hash.ToLowerInvariant()
+
+        $ReleaseNotesPath = Join-Path $ReleaseDir "release_notes_v${Version}.md"
+        $ReleaseNotes = @"
+## Regiments Tactical Orders & NATO Vision Overlay `v$Version`
+
+### Pick How You Want to Install (No Mod Manager or Separate BepInEx Download Needed!)
+
+1. **Option A — 1-Click Windows Installer & Uninstaller *(Easiest)***
+   - Download **`RegimentsTacticalOrders_v${Version}_Setup.exe`** and run it.
+   - *(If Windows SmartScreen appears on the unsigned open-source `.exe`, click **More info -> Run anyway**—or use Option B's `.zip` below!)*
+   - Setup auto-detects your Steam or GOG *Regiments* folder across all drives and sets up everything in one click. Run it again anytime to **Update** or **Uninstall** cleanly.
+
+2. **Option B — Single All-in-One `.zip` *(No `.exe` / Manual / Steam Deck)***
+   - Download **`RegimentsTacticalOrders_v${Version}_AllInOne.zip`** and extract its contents directly into your `Regiments` game folder (the folder containing `Regiments.exe`).
+   - `BepInEx 5.4.23.6 (x64)` is already bundled inside—just launch **Regiments** and play!
+   - **Steam Deck / Linux Proton:** Add `WINEDLLOVERRIDES="winhttp=n,b" %command%` to *Regiments -> Properties -> Launch Options*.
+
+3. **Existing BepInEx Users (Update Only):**
+   - Download **`RegimentsTacticalOrders_v${Version}_PluginOnly.zip`** and extract into `Regiments\`.
+
+---
+
+### Quick In-Game Controls
+- **`U` (Tap / Hold):** Cycle NATO Tactical Vision & Threat Map (`Off -> Friendly Blind Spots -> Enemy Kill-Zones -> Combined Map`), or **Hold `U`** while Off to momentarily peek.
+- **`Shift + U` / `F8` / Right-Click HUD Button:** Live Visual, Style & Performance Options Panel (`Subtle`, `Bold NATO`, `Lines+Ticks`, `Soft Wash`).
+- **`Y`:** Shoot & Scoot (fire opening volley, then reverse silently under *Hold Fire* to break contact).
+- **`G`:** Spot & Pull Back (advance until enemy spotted, then reverse outside enemy direct-fire range + safety buffer).
+- **`Alt + Click` (while plotting `Y` or `G`):** Snap destination to the exact Hull-Down Military Firing Crest.
+- **`C` (LOS Tool):** Carries selected platoon Vision & Weapon Range circles onto your cursor.
+
+---
+
+### SHA-256 Checksums
+| File | SHA-256 |
+|---|---|
+| `RegimentsTacticalOrders_v${Version}_Setup.exe` | ``$SetupHash`` |
+| `RegimentsTacticalOrders_v${Version}_AllInOne.zip` | ``$AllInOneHash`` |
+| `RegimentsTacticalOrders_v${Version}_PluginOnly.zip` | ``$PluginOnlyHash`` |
+"@
+        [System.IO.File]::WriteAllText($ReleaseNotesPath, $ReleaseNotes, (New-Object System.Text.UTF8Encoding($false)))
+
+        # 8. End-to-End Binary Smoke Verification
+        Write-Host "[8/8] Running end-to-end smoke verification on built Setup.exe and zip archives..." -ForegroundColor Cyan
+
+        function Invoke-SetupCli {
+            param([string]$ExePath, [string]$Arguments)
+            $psi = New-Object System.Diagnostics.ProcessStartInfo
+            $psi.FileName = $ExePath
+            $psi.Arguments = $Arguments
+            $psi.UseShellExecute = $false
+            $psi.RedirectStandardOutput = $true
+            $psi.RedirectStandardError = $true
+            $proc = [System.Diagnostics.Process]::Start($psi)
+            $stdOut = $proc.StandardOutput.ReadToEnd()
+            $stdErr = $proc.StandardError.ReadToEnd()
+            $proc.WaitForExit()
+            return [PSCustomObject]@{
+                ExitCode = $proc.ExitCode
+                Output   = ($stdOut + "`n" + $stdErr).Trim()
+            }
+        }
+
+        $SmokeDir = Join-Path $StageRoot "mock_regiments\Regiments"
+        New-Item -ItemType Directory -Force -Path (Join-Path $SmokeDir "Regiments_Data\Managed") | Out-Null
+        [System.IO.File]::WriteAllText((Join-Path $SmokeDir "Regiments.exe"), "MZ-MOCK")
+        [System.IO.File]::WriteAllText((Join-Path $SmokeDir "Regiments_Data\Managed\MainAssembly.dll"), "MZ-MOCK")
+
+        $installRun = Invoke-SetupCli -ExePath $SetupExe -Arguments "--install --dir `"$SmokeDir`""
+        if ($installRun.ExitCode -ne 0) { throw "Smoke test --install failed ($($installRun.ExitCode)): $($installRun.Output)" }
+
+        foreach ($relReq in @("winhttp.dll", "doorstop_config.ini", "BepInEx\core\BepInEx.dll", "BepInEx\plugins\RegimentsTacticalOrders.dll")) {
+            if (-not (Test-Path (Join-Path $SmokeDir $relReq))) {
+                throw "Smoke test missing expected installed file: $relReq"
+            }
+        }
+
+        $statusRun = Invoke-SetupCli -ExePath $SetupExe -Arguments "--status --dir `"$SmokeDir`""
+        if ($statusRun.ExitCode -ne 0 -or $statusRun.Output -notmatch "ModVersion:\s*$([regex]::Escape($Version))") {
+            throw "Smoke test --status did not report ModVersion $Version. Output:`n$($statusRun.Output)"
+        }
+
+        # Verify shared-BepInEx protection when another mod exists
+        $OtherPlugin = Join-Path $SmokeDir "BepInEx\plugins\OtherMod\OtherMod.dll"
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $OtherPlugin) | Out-Null
+        [System.IO.File]::WriteAllText($OtherPlugin, "MZ-OTHER")
+        $sharedUninstallRun = Invoke-SetupCli -ExePath $SetupExe -Arguments "--uninstall --dir `"$SmokeDir`""
+        if ($sharedUninstallRun.ExitCode -ne 0) { throw "Smoke test shared --uninstall failed: $($sharedUninstallRun.Output)" }
+        if (Test-Path (Join-Path $SmokeDir "BepInEx\plugins\RegimentsTacticalOrders.dll")) { throw "Mod DLL remained after shared uninstall." }
+        if (-not (Test-Path $OtherPlugin) -or -not (Test-Path (Join-Path $SmokeDir "winhttp.dll"))) {
+            throw "Shared BepInEx or OtherMod.dll was unexpectedly deleted."
+        }
+
+        # Reinstall, remove OtherMod, and verify full clean return to vanilla
+        Remove-Item (Split-Path -Parent $OtherPlugin) -Recurse -Force
+        $reinstallRun = Invoke-SetupCli -ExePath $SetupExe -Arguments "--install --dir `"$SmokeDir`""
+        if ($reinstallRun.ExitCode -ne 0) { throw "Smoke test reinstall failed: $($reinstallRun.Output)" }
+        $cleanUninstallRun = Invoke-SetupCli -ExePath $SetupExe -Arguments "--uninstall --remove-config --dir `"$SmokeDir`""
+        if ($cleanUninstallRun.ExitCode -ne 0) { throw "Smoke test clean --uninstall failed: $($cleanUninstallRun.Output)" }
+        if ((Test-Path (Join-Path $SmokeDir "winhttp.dll")) -or (Test-Path (Join-Path $SmokeDir "BepInEx"))) {
+            throw "Clean uninstall left BepInEx or winhttp.dll behind."
+        }
+
+        # Verify POSIX forward slashes and required entries in AllInOne.zip
+        $zCheck = [System.IO.Compression.ZipFile]::OpenRead($AllInOneZip)
+        try {
+            $entryNames = @($zCheck.Entries | ForEach-Object { $_.FullName })
+            foreach ($backslashed in ($entryNames | Where-Object { $_ -match '\\' })) {
+                throw "Found Windows backslash in zip entry '$backslashed' (breaks Linux/Steam Deck unzip)."
+            }
+            foreach ($expectedEntry in @(
+                "winhttp.dll",
+                "doorstop_config.ini",
+                "BepInEx/core/BepInEx.dll",
+                "BepInEx/plugins/RegimentsTacticalOrders.dll",
+                "README.md",
+                "LICENSE.txt",
+                "THIRD_PARTY_LICENSES.txt"
+            )) {
+                if ($entryNames -notcontains $expectedEntry) {
+                    throw "AllInOne.zip is missing required entry: $expectedEntry"
+                }
+            }
+        } finally {
+            $zCheck.Dispose()
+        }
+
+        Write-Host ""
+        Write-Host "Release build & verification SUCCEEDED!" -ForegroundColor Green
+        Get-ChildItem $ReleaseDir | Select-Object Name, @{Name="SizeKB";Expression={[math]::Round($_.Length / 1KB, 1)}} | Format-Table -AutoSize
+    }
+    finally {
+        if (Test-Path $StageRoot) {
+            Remove-Item $StageRoot -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+finally {
+    Pop-Location
+}
