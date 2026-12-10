@@ -1,0 +1,422 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Reflection;
+
+namespace RegimentsTacticalOrders.Installer
+{
+    public sealed class InstallState
+    {
+        public bool IsValidGameDir { get; set; }
+        public bool HasBepInEx { get; set; }
+        public bool HasMod { get; set; }
+        public string InstalledModVersion { get; set; }
+        public bool HasModConfig { get; set; }
+        public IReadOnlyList<string> OtherPluginFiles { get; set; } = Array.Empty<string>();
+    }
+
+    public sealed class OperationResult
+    {
+        public bool Success { get; set; }
+        public bool RequiresElevation { get; set; }
+        public bool GameIsRunning { get; set; }
+        public string Message { get; set; }
+
+        public static OperationResult Ok(string message) =>
+            new OperationResult { Success = true, Message = message };
+
+        public static OperationResult Fail(string message, bool requiresElevation = false, bool gameIsRunning = false) =>
+            new OperationResult
+            {
+                Success = false,
+                RequiresElevation = requiresElevation,
+                GameIsRunning = gameIsRunning,
+                Message = message
+            };
+    }
+
+    public sealed class ModInstallerService
+    {
+        public const string EmbeddedPayloadResourceName = "RegimentsTacticalOrders.Installer.payload.zip";
+        public const string BundledModVersion = "2.2.1";
+        public const string BundledBepInExVersion = "5.4.23.6";
+
+        private const string ModDllFileName = "RegimentsTacticalOrders.dll";
+        private const string ModLicenseFileName = "RegimentsTacticalOrders.THIRD_PARTY_LICENSES.txt";
+        private const string ModConfigFileName = "com.regiments.tacticalorders.cfg";
+
+        private readonly Func<Stream> _payloadStreamFactory;
+        private readonly Func<string, bool> _isGameRunningCheck;
+
+        public ModInstallerService(
+            Func<Stream> payloadStreamFactory = null,
+            Func<string, bool> isGameRunningCheck = null)
+        {
+            _payloadStreamFactory = payloadStreamFactory ?? OpenEmbeddedPayloadStream;
+            _isGameRunningCheck = isGameRunningCheck ?? DefaultIsGameRunning;
+        }
+
+        public InstallState InspectInstallState(string gameRoot)
+        {
+            GameLocationResult validation = GameLocator.ValidateGameRoot(gameRoot);
+            if (!validation.IsValid)
+            {
+                return new InstallState
+                {
+                    IsValidGameDir = false,
+                    OtherPluginFiles = Array.Empty<string>()
+                };
+            }
+
+            string root = validation.RootPath;
+            string winhttp = Path.Combine(root, "winhttp.dll");
+            string bepCore = Path.Combine(root, "BepInEx", "core", "BepInEx.dll");
+            string modDll = Path.Combine(root, "BepInEx", "plugins", ModDllFileName);
+            string modCfg = Path.Combine(root, "BepInEx", "config", ModConfigFileName);
+
+            bool hasMod = File.Exists(modDll);
+            string modVersion = null;
+            if (hasMod)
+                modVersion = TryReadModVersion(modDll);
+
+            var otherPlugins = new List<string>();
+            CollectOtherDlls(Path.Combine(root, "BepInEx", "plugins"), otherPlugins);
+            CollectOtherDlls(Path.Combine(root, "BepInEx", "patchers"), otherPlugins);
+
+            return new InstallState
+            {
+                IsValidGameDir = true,
+                HasBepInEx = File.Exists(winhttp) && File.Exists(bepCore),
+                HasMod = hasMod,
+                InstalledModVersion = modVersion,
+                HasModConfig = File.Exists(modCfg),
+                OtherPluginFiles = otherPlugins
+            };
+        }
+
+        public bool ProbeWriteAccess(string gameRoot)
+        {
+            if (string.IsNullOrWhiteSpace(gameRoot) || !Directory.Exists(gameRoot))
+                return false;
+
+            string probeFile = Path.Combine(gameRoot, ".rto_write_test_" + Guid.NewGuid().ToString("N") + ".tmp");
+            try
+            {
+                File.WriteAllText(probeFile, "ok");
+                File.Delete(probeFile);
+                return true;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return false;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public OperationResult InstallOrUpdate(string gameRoot)
+        {
+            GameLocationResult validation = GameLocator.ValidateGameRoot(gameRoot);
+            if (!validation.IsValid)
+                return OperationResult.Fail(validation.ValidationMessage);
+
+            string root = validation.RootPath;
+
+            if (_isGameRunningCheck(root))
+            {
+                return OperationResult.Fail(
+                    "Regiments is currently running. Please close Regiments before installing or updating the mod.",
+                    gameIsRunning: true);
+            }
+
+            if (!ProbeWriteAccess(root))
+            {
+                return OperationResult.Fail(
+                    "Administrator permission is required to write to this folder.",
+                    requiresElevation: true);
+            }
+
+            try
+            {
+                using (Stream payloadStream = _payloadStreamFactory())
+                {
+                    if (payloadStream == null)
+                    {
+                        return OperationResult.Fail(
+                            "Installer payload resource is missing from this build. Please download the official release package.");
+                    }
+
+                    using (var archive = new ZipArchive(payloadStream, ZipArchiveMode.Read))
+                    {
+                        ExtractPayloadArchive(archive, root);
+                    }
+                }
+
+                // Post-install verification
+                string[] requiredFiles =
+                {
+                    Path.Combine(root, "winhttp.dll"),
+                    Path.Combine(root, "doorstop_config.ini"),
+                    Path.Combine(root, "BepInEx", "core", "BepInEx.dll"),
+                    Path.Combine(root, "BepInEx", "plugins", ModDllFileName)
+                };
+
+                foreach (string required in requiredFiles)
+                {
+                    if (!File.Exists(required))
+                        return OperationResult.Fail($"Install verification failed: expected file missing ({Path.GetFileName(required)}).");
+                }
+
+                return OperationResult.Ok(
+                    $"Installed Regiments Tactical Orders v{BundledModVersion} (with BepInEx {BundledBepInExVersion}). Launch Regiments normally to play.");
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return OperationResult.Fail(
+                    "Administrator permission is required to modify files in this folder.",
+                    requiresElevation: true);
+            }
+            catch (IOException ex)
+            {
+                return OperationResult.Fail($"File write error (make sure Regiments is closed): {ex.Message}");
+            }
+            catch (Exception ex)
+            {
+                return OperationResult.Fail($"Installation failed: {ex.Message}");
+            }
+        }
+
+        public OperationResult Uninstall(string gameRoot, bool removeModConfig = false, bool removeUnusedBepInEx = true)
+        {
+            GameLocationResult validation = GameLocator.ValidateGameRoot(gameRoot);
+            if (!validation.IsValid)
+                return OperationResult.Fail(validation.ValidationMessage);
+
+            string root = validation.RootPath;
+
+            if (_isGameRunningCheck(root))
+            {
+                return OperationResult.Fail(
+                    "Regiments is currently running. Please close Regiments before uninstalling the mod.",
+                    gameIsRunning: true);
+            }
+
+            if (!ProbeWriteAccess(root))
+            {
+                return OperationResult.Fail(
+                    "Administrator permission is required to modify files in this folder.",
+                    requiresElevation: true);
+            }
+
+            try
+            {
+                InstallState state = InspectInstallState(root);
+
+                DeleteFileIfExists(Path.Combine(root, "BepInEx", "plugins", ModDllFileName));
+                DeleteFileIfExists(Path.Combine(root, "BepInEx", "plugins", ModLicenseFileName));
+
+                if (removeModConfig)
+                    DeleteFileIfExists(Path.Combine(root, "BepInEx", "config", ModConfigFileName));
+
+                bool hasOtherMods = state.OtherPluginFiles.Count > 0;
+                if (!hasOtherMods && removeUnusedBepInEx)
+                {
+                    DeleteFileIfExists(Path.Combine(root, "winhttp.dll"));
+                    DeleteFileIfExists(Path.Combine(root, "doorstop_config.ini"));
+                    DeleteFileIfExists(Path.Combine(root, ".doorstop_version"));
+
+                    string rootChangelog = Path.Combine(root, "changelog.txt");
+                    if (IsBepInExChangelog(rootChangelog))
+                        DeleteFileIfExists(rootChangelog);
+
+                    DeleteDirectoryIfExists(Path.Combine(root, "BepInEx", "core"), recursive: true);
+                    DeleteDirectoryIfExists(Path.Combine(root, "BepInEx", "cache"), recursive: true);
+                    DeleteFileIfExists(Path.Combine(root, "BepInEx", "LogOutput.log"));
+
+                    if (removeModConfig || !File.Exists(Path.Combine(root, "BepInEx", "config", ModConfigFileName)))
+                        DeleteFileIfExists(Path.Combine(root, "BepInEx", "config", "BepInEx.cfg"));
+
+                    DeleteDirectoryIfEmpty(Path.Combine(root, "BepInEx", "plugins"));
+                    DeleteDirectoryIfEmpty(Path.Combine(root, "BepInEx", "patchers"));
+                    DeleteDirectoryIfEmpty(Path.Combine(root, "BepInEx", "config"));
+                    DeleteDirectoryIfEmpty(Path.Combine(root, "BepInEx"));
+
+                    return OperationResult.Ok("Uninstalled Regiments Tactical Orders and removed BepInEx cleanly.");
+                }
+
+                return OperationResult.Ok(
+                    hasOtherMods
+                        ? "Removed Regiments Tactical Orders. Kept BepInEx because other plugins are installed."
+                        : "Removed Regiments Tactical Orders.");
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return OperationResult.Fail(
+                    "Administrator permission is required to remove files from this folder.",
+                    requiresElevation: true);
+            }
+            catch (IOException ex)
+            {
+                return OperationResult.Fail($"File removal error (make sure Regiments is closed): {ex.Message}");
+            }
+            catch (Exception ex)
+            {
+                return OperationResult.Fail($"Uninstall failed: {ex.Message}");
+            }
+        }
+
+        private static void ExtractPayloadArchive(ZipArchive archive, string gameRoot)
+        {
+            string fullRoot = Path.GetFullPath(gameRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            string rootPrefix = fullRoot + Path.DirectorySeparatorChar;
+
+            foreach (ZipArchiveEntry entry in archive.Entries)
+            {
+                if (string.IsNullOrEmpty(entry.Name))
+                    continue;
+
+                string relativePath = entry.FullName.Replace('/', Path.DirectorySeparatorChar).TrimStart(Path.DirectorySeparatorChar);
+                string destPath = Path.GetFullPath(Path.Combine(fullRoot, relativePath));
+
+                if (!destPath.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException($"Blocked unsafe archive entry path: {entry.FullName}");
+
+                // Never clobber existing user configuration files under BepInEx\config\
+                if (relativePath.StartsWith("BepInEx" + Path.DirectorySeparatorChar + "config" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                    && File.Exists(destPath))
+                {
+                    continue;
+                }
+
+                // Never clobber a pre-existing non-BepInEx changelog.txt in the game root
+                if (relativePath.Equals("changelog.txt", StringComparison.OrdinalIgnoreCase)
+                    && File.Exists(destPath)
+                    && !IsBepInExChangelog(destPath))
+                {
+                    continue;
+                }
+
+                string parentDir = Path.GetDirectoryName(destPath);
+                if (!string.IsNullOrEmpty(parentDir))
+                    Directory.CreateDirectory(parentDir);
+
+                using (Stream src = entry.Open())
+                using (FileStream dst = new FileStream(destPath, FileMode.Create, FileAccess.Write, FileShare.None))
+                {
+                    src.CopyTo(dst);
+                }
+            }
+        }
+
+        private static void CollectOtherDlls(string directory, List<string> target)
+        {
+            if (!Directory.Exists(directory))
+                return;
+
+            foreach (string dll in Directory.GetFiles(directory, "*.dll", SearchOption.AllDirectories))
+            {
+                if (!Path.GetFileName(dll).Equals(ModDllFileName, StringComparison.OrdinalIgnoreCase))
+                    target.Add(dll);
+            }
+        }
+
+        private static string TryReadModVersion(string modDllPath)
+        {
+            try
+            {
+                FileVersionInfo info = FileVersionInfo.GetVersionInfo(modDllPath);
+                string ver = info.FileVersion;
+                if (string.IsNullOrWhiteSpace(ver))
+                    ver = info.ProductVersion;
+
+                if (!string.IsNullOrWhiteSpace(ver))
+                {
+                    ver = ver.Trim();
+                    int plusIdx = ver.IndexOf('+');
+                    if (plusIdx > 0)
+                        ver = ver.Substring(0, plusIdx);
+
+                    string[] parts = ver.Split('.');
+                    if (parts.Length == 4 && parts[3] == "0")
+                        return $"{parts[0]}.{parts[1]}.{parts[2]}";
+
+                    return ver;
+                }
+            }
+            catch { }
+
+            return BundledModVersion;
+        }
+
+        private static bool IsBepInExChangelog(string filePath)
+        {
+            try
+            {
+                if (!File.Exists(filePath))
+                    return false;
+
+                using (var reader = new StreamReader(filePath))
+                {
+                    string firstLine = reader.ReadLine();
+                    return firstLine != null && firstLine.TrimStart().StartsWith("BepInEx", StringComparison.OrdinalIgnoreCase);
+                }
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static void DeleteFileIfExists(string path)
+        {
+            if (File.Exists(path))
+            {
+                File.SetAttributes(path, FileAttributes.Normal);
+                File.Delete(path);
+            }
+        }
+
+        private static void DeleteDirectoryIfExists(string path, bool recursive)
+        {
+            if (Directory.Exists(path))
+                Directory.Delete(path, recursive);
+        }
+
+        private static void DeleteDirectoryIfEmpty(string path)
+        {
+            if (Directory.Exists(path) && !Directory.EnumerateFileSystemEntries(path).Any())
+                Directory.Delete(path, recursive: false);
+        }
+
+        private static Stream OpenEmbeddedPayloadStream()
+        {
+            return Assembly.GetExecutingAssembly().GetManifestResourceStream(EmbeddedPayloadResourceName);
+        }
+
+        private static bool DefaultIsGameRunning(string gameRoot)
+        {
+            try
+            {
+                Process[] procs = Process.GetProcessesByName("Regiments");
+                try
+                {
+                    return procs.Length > 0;
+                }
+                finally
+                {
+                    foreach (Process p in procs)
+                        p.Dispose();
+                }
+            }
+            catch
+            {
+                return false;
+            }
+        }
+    }
+}

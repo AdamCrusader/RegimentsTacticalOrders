@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
+using System.Text;
 using RegimentsTacticalOrders.Installer;
 
 namespace RegimentsTacticalOrders.Installer.Tests
@@ -96,6 +98,10 @@ namespace RegimentsTacticalOrders.Installer.Tests
                 ("Test_HarnessSmoke_PassesAndCatchesFailures", Test_HarnessSmoke_PassesAndCatchesFailures),
                 ("Test_ParseSteamLibraries_HandlesEscapedPathsMissingDrivesAndCustomAcfInstallDir", Test_ParseSteamLibraries_HandlesEscapedPathsMissingDrivesAndCustomAcfInstallDir),
                 ("Test_NormalizeAndValidate_SnapsNestedPathsAndRejectsOtherUnityGames", Test_NormalizeAndValidate_SnapsNestedPathsAndRejectsOtherUnityGames),
+                ("Test_InstallAndFullUninstall_CleanVanillaRoundTrip", Test_InstallAndFullUninstall_CleanVanillaRoundTrip),
+                ("Test_InstallAndUninstall_PreservesUserConfigsAndNonBepInExChangelog", Test_InstallAndUninstall_PreservesUserConfigsAndNonBepInExChangelog),
+                ("Test_Uninstall_KeepsBepInExWhenNestedThirdPartyPluginOrPatcherExists", Test_Uninstall_KeepsBepInExWhenNestedThirdPartyPluginOrPatcherExists),
+                ("Test_InstallAndUninstall_RefusesWhenGameIsRunning", Test_InstallAndUninstall_RefusesWhenGameIsRunning),
             };
 
             int passed = 0;
@@ -217,6 +223,185 @@ namespace RegimentsTacticalOrders.Installer.Tests
                 var invalidIncomplete = GameLocator.ValidateGameRoot(incomplete);
                 Assert.False(invalidIncomplete.IsValid);
                 Assert.Contains("MainAssembly.dll", invalidIncomplete.ValidationMessage);
+            }
+        }
+
+        internal static byte[] BuildSyntheticPayloadZipBytes()
+        {
+            using (var ms = new MemoryStream())
+            {
+                using (var archive = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
+                {
+                    AddTextEntry(archive, ".doorstop_version", "4.4.0");
+                    AddTextEntry(archive, "doorstop_config.ini", "[General]\nenabled=true\ntarget_assembly=BepInEx\\core\\BepInEx.Preloader.dll\n");
+                    AddTextEntry(archive, "winhttp.dll", "MZ-FAKE-WINHTTP");
+                    AddTextEntry(archive, "changelog.txt", "BepInEx 5.4.23.6 changelog\n- Fixed doorstop");
+                    AddTextEntry(archive, "BepInEx/core/BepInEx.dll", "MZ-FAKE-BEPINEX-CORE");
+                    AddTextEntry(archive, "BepInEx/core/0Harmony.dll", "MZ-FAKE-HARMONY");
+                    AddTextEntry(archive, "BepInEx/plugins/RegimentsTacticalOrders.dll", "MZ-FAKE-RTO-DLL");
+                    AddTextEntry(archive, "BepInEx/plugins/RegimentsTacticalOrders.THIRD_PARTY_LICENSES.txt", "LGPL-2.1 BepInEx Notice");
+                }
+                return ms.ToArray();
+            }
+        }
+
+        private static void AddTextEntry(ZipArchive archive, string entryName, string content)
+        {
+            ZipArchiveEntry entry = archive.CreateEntry(entryName, CompressionLevel.Fastest);
+            byte[] bytes = Encoding.UTF8.GetBytes(content);
+            using (Stream s = entry.Open())
+            {
+                s.Write(bytes, 0, bytes.Length);
+            }
+        }
+
+        private static ModInstallerService CreateTestService(bool gameRunning = false)
+        {
+            byte[] payload = BuildSyntheticPayloadZipBytes();
+            return new ModInstallerService(
+                payloadStreamFactory: () => new MemoryStream(payload, writable: false),
+                isGameRunningCheck: _ => gameRunning);
+        }
+
+        private static void Test_InstallAndFullUninstall_CleanVanillaRoundTrip()
+        {
+            using (var tmp = new TempDirectory())
+            {
+                string gameRoot = CreateFakeRegimentsRoot(tmp.Path);
+                ModInstallerService svc = CreateTestService();
+
+                InstallState before = svc.InspectInstallState(gameRoot);
+                Assert.True(before.IsValidGameDir);
+                Assert.False(before.HasBepInEx);
+                Assert.False(before.HasMod);
+
+                OperationResult installRes = svc.InstallOrUpdate(gameRoot);
+                Assert.True(installRes.Success, installRes.Message);
+
+                InstallState installed = svc.InspectInstallState(gameRoot);
+                Assert.True(installed.HasBepInEx);
+                Assert.True(installed.HasMod);
+                Assert.Equal(0, installed.OtherPluginFiles.Count);
+                Assert.True(File.Exists(Path.Combine(gameRoot, "winhttp.dll")));
+                Assert.True(File.Exists(Path.Combine(gameRoot, "doorstop_config.ini")));
+                Assert.True(File.Exists(Path.Combine(gameRoot, "BepInEx", "plugins", "RegimentsTacticalOrders.dll")));
+                Assert.True(File.Exists(Path.Combine(gameRoot, "BepInEx", "plugins", "RegimentsTacticalOrders.THIRD_PARTY_LICENSES.txt")));
+
+                // Simulate runtime BepInEx cache & log files generated during gameplay
+                Directory.CreateDirectory(Path.Combine(gameRoot, "BepInEx", "cache"));
+                File.WriteAllText(Path.Combine(gameRoot, "BepInEx", "cache", "chainloader.dat"), "cache");
+                File.WriteAllText(Path.Combine(gameRoot, "BepInEx", "LogOutput.log"), "log");
+
+                OperationResult uninstallRes = svc.Uninstall(gameRoot, removeModConfig: false);
+                Assert.True(uninstallRes.Success, uninstallRes.Message);
+
+                Assert.False(File.Exists(Path.Combine(gameRoot, "winhttp.dll")));
+                Assert.False(File.Exists(Path.Combine(gameRoot, "doorstop_config.ini")));
+                Assert.False(File.Exists(Path.Combine(gameRoot, ".doorstop_version")));
+                Assert.False(File.Exists(Path.Combine(gameRoot, "changelog.txt")));
+                Assert.False(Directory.Exists(Path.Combine(gameRoot, "BepInEx")));
+
+                // Vanilla game files remain intact
+                Assert.True(File.Exists(Path.Combine(gameRoot, "Regiments.exe")));
+                Assert.True(File.Exists(Path.Combine(gameRoot, "Regiments_Data", "Managed", "MainAssembly.dll")));
+            }
+        }
+
+        private static void Test_InstallAndUninstall_PreservesUserConfigsAndNonBepInExChangelog()
+        {
+            using (var tmp = new TempDirectory())
+            {
+                string gameRoot = CreateFakeRegimentsRoot(tmp.Path);
+                string configDir = Path.Combine(gameRoot, "BepInEx", "config");
+                Directory.CreateDirectory(configDir);
+
+                string bepCfgPath = Path.Combine(configDir, "BepInEx.cfg");
+                string modCfgPath = Path.Combine(configDir, "com.regiments.tacticalorders.cfg");
+                string gameChangelogPath = Path.Combine(gameRoot, "changelog.txt");
+
+                File.WriteAllText(bepCfgPath, "custom_console = true");
+                File.WriteAllText(modCfgPath, "VisionOverlayCycleKey = H");
+                File.WriteAllText(gameChangelogPath, "Regiments Patch 1.1.8 Notes");
+
+                ModInstallerService svc = CreateTestService();
+                OperationResult installRes = svc.InstallOrUpdate(gameRoot);
+                Assert.True(installRes.Success, installRes.Message);
+
+                Assert.Equal("custom_console = true", File.ReadAllText(bepCfgPath));
+                Assert.Equal("VisionOverlayCycleKey = H", File.ReadAllText(modCfgPath));
+                Assert.Equal("Regiments Patch 1.1.8 Notes", File.ReadAllText(gameChangelogPath));
+
+                InstallState state = svc.InspectInstallState(gameRoot);
+                Assert.True(state.HasModConfig);
+
+                // Uninstall with removeModConfig: false -> keeps mod config & non-BepInEx changelog
+                OperationResult uninstallKeepCfg = svc.Uninstall(gameRoot, removeModConfig: false);
+                Assert.True(uninstallKeepCfg.Success, uninstallKeepCfg.Message);
+                Assert.True(File.Exists(modCfgPath), "Mod config should be preserved when removeModConfig is false.");
+                Assert.Equal("Regiments Patch 1.1.8 Notes", File.ReadAllText(gameChangelogPath));
+
+                // Reinstall then uninstall with removeModConfig: true -> removes mod config, still keeps non-BepInEx changelog
+                Assert.True(svc.InstallOrUpdate(gameRoot).Success);
+                OperationResult uninstallRemoveCfg = svc.Uninstall(gameRoot, removeModConfig: true);
+                Assert.True(uninstallRemoveCfg.Success, uninstallRemoveCfg.Message);
+                Assert.False(File.Exists(modCfgPath), "Mod config should be deleted when removeModConfig is true.");
+                Assert.Equal("Regiments Patch 1.1.8 Notes", File.ReadAllText(gameChangelogPath));
+            }
+        }
+
+        private static void Test_Uninstall_KeepsBepInExWhenNestedThirdPartyPluginOrPatcherExists()
+        {
+            using (var tmp = new TempDirectory())
+            {
+                string gameRoot = CreateFakeRegimentsRoot(tmp.Path);
+                ModInstallerService svc = CreateTestService();
+                Assert.True(svc.InstallOrUpdate(gameRoot).Success);
+
+                string nestedOtherPlugin = Path.Combine(gameRoot, "BepInEx", "plugins", "CameraMod", "CameraMod.dll");
+                string otherPatcher = Path.Combine(gameRoot, "BepInEx", "patchers", "SomePatcher.dll");
+                Directory.CreateDirectory(Path.GetDirectoryName(nestedOtherPlugin));
+                Directory.CreateDirectory(Path.GetDirectoryName(otherPatcher));
+                File.WriteAllText(nestedOtherPlugin, "MZ-OTHER-PLUGIN");
+                File.WriteAllText(otherPatcher, "MZ-OTHER-PATCHER");
+
+                InstallState state = svc.InspectInstallState(gameRoot);
+                Assert.Equal(2, state.OtherPluginFiles.Count);
+
+                OperationResult uninstallRes = svc.Uninstall(gameRoot, removeModConfig: false);
+                Assert.True(uninstallRes.Success, uninstallRes.Message);
+
+                Assert.False(File.Exists(Path.Combine(gameRoot, "BepInEx", "plugins", "RegimentsTacticalOrders.dll")));
+                Assert.False(File.Exists(Path.Combine(gameRoot, "BepInEx", "plugins", "RegimentsTacticalOrders.THIRD_PARTY_LICENSES.txt")));
+
+                // Shared BepInEx & third-party mod/patcher remain untouched
+                Assert.True(File.Exists(Path.Combine(gameRoot, "winhttp.dll")));
+                Assert.True(File.Exists(Path.Combine(gameRoot, "doorstop_config.ini")));
+                Assert.True(File.Exists(Path.Combine(gameRoot, "BepInEx", "core", "BepInEx.dll")));
+                Assert.True(File.Exists(nestedOtherPlugin));
+                Assert.True(File.Exists(otherPatcher));
+            }
+        }
+
+        private static void Test_InstallAndUninstall_RefusesWhenGameIsRunning()
+        {
+            using (var tmp = new TempDirectory())
+            {
+                string gameRoot = CreateFakeRegimentsRoot(tmp.Path);
+                ModInstallerService runningSvc = CreateTestService(gameRunning: true);
+
+                OperationResult installRes = runningSvc.InstallOrUpdate(gameRoot);
+                Assert.False(installRes.Success);
+                Assert.True(installRes.GameIsRunning);
+                Assert.False(File.Exists(Path.Combine(gameRoot, "winhttp.dll")));
+
+                // Install while closed, then verify uninstall refuses while running
+                ModInstallerService closedSvc = CreateTestService(gameRunning: false);
+                Assert.True(closedSvc.InstallOrUpdate(gameRoot).Success);
+
+                OperationResult uninstallRes = runningSvc.Uninstall(gameRoot);
+                Assert.False(uninstallRes.Success);
+                Assert.True(uninstallRes.GameIsRunning);
+                Assert.True(File.Exists(Path.Combine(gameRoot, "BepInEx", "plugins", "RegimentsTacticalOrders.dll")));
             }
         }
     }
