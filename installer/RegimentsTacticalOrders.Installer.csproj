@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>RegimentsTacticalOrders_Setup</AssemblyName>
+    <RootNamespace>RegimentsTacticalOrders.Installer</RootNamespace>
+    <Version>2.2.1</Version>
+    <AssemblyVersion>2.2.1.0</AssemblyVersion>
+    <FileVersion>2.2.1.0</FileVersion>
+    <Product>Regiments Tactical Orders Setup</Product>
+    <Company>AdamCrusader</Company>
+    <Description>1-Click Offline Installer &amp; Uninstaller for Regiments Tactical Orders &amp; NATO Vision Overlay</Description>
+    <LangVersion>latest</LangVersion>
+    <DebugType>none</DebugType>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Prefer32Bit>false</Prefer32Bit>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(PayloadZipPath)' != '' and Exists('$(PayloadZipPath)')">
+    <EmbeddedResource Include="$(PayloadZipPath)">
+      <LogicalName>RegimentsTacticalOrders.Installer.payload.zip</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
+</Project>

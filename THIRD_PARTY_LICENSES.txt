@@ -1,0 +1,50 @@
+REGIMENTS TACTICAL ORDERS — THIRD-PARTY SOFTWARE NOTICES & LICENSES
+====================================================================
+
+1. Regiments Tactical Orders (Mod & Standalone Installer)
+   - License: MIT License (Copyright (c) 2026 AdamCrusader)
+   - Source Repository: https://github.com/AdamCrusader/RegimentsTacticalOrders
+
+--------------------------------------------------------------------
+BUNDLED MOD LOADER & RUNTIME LIBRARIES (AllInOne.zip & Setup.exe)
+--------------------------------------------------------------------
+
+The All-in-One archive and Standalone Installer bundle unmodified release
+binaries of BepInEx 5.4.23.6 (win_x64) and its upstream dependencies so players
+can install and run the mod offline without a separate mod manager.
+
+2. BepInEx 5.4.23.6
+   - Authors: BepInEx Team (Bepis, ghorsington, ManlyMarco, and contributors)
+   - License: GNU Lesser General Public License v2.1 (LGPL-2.1)
+   - Upstream Source & Releases: https://github.com/BepInEx/BepInEx
+   - LGPL-2.1 Notice: BepInEx is distributed unmodified in object/binary form
+     under Section 6 of the GNU Lesser General Public License v2.1. You may
+     inspect, modify, or replace the BepInEx assemblies inside `BepInEx/core/`
+     with any compatible version built from the upstream repository above.
+     Full LGPL-2.1 text: https://www.gnu.org/licenses/old-licenses/lgpl-2.1.txt
+
+3. UnityDoorstop 4.x (`winhttp.dll`, `doorstop_config.ini`, `.doorstop_version`)
+   - Authors: NeighTools / ghorsington and contributors
+   - License: Creative Commons Zero v1.0 Universal (CC0-1.0) / MIT
+   - Upstream Source: https://github.com/NeighTools/UnityDoorstop
+
+4. HarmonyX (`0Harmony.dll`, `BepInEx.Harmony.dll`, `HarmonyXInterop.dll`)
+   - Authors: Andreas Pardeike (Harmony) & BepInEx Team (HarmonyX)
+   - License: MIT License
+   - Upstream Source: https://github.com/BepInEx/HarmonyX
+
+5. MonoMod (`MonoMod.RuntimeDetour.dll`, `MonoMod.Utils.dll`)
+   - Authors: 0x0ade and MonoMod contributors
+   - License: MIT License
+   - Upstream Source: https://github.com/MonoMod/MonoMod
+
+6. Mono.Cecil (`Mono.Cecil*.dll`)
+   - Author: Jb Evain
+   - License: MIT License
+   - Upstream Source: https://github.com/jbevain/cecil
+
+--------------------------------------------------------------------
+DISCLAIMER
+--------------------------------------------------------------------
+Regiments Tactical Orders is an unofficial fan-created mod and is not
+affiliated with or endorsed by Bird's Eye Games or MicroProse Software.
