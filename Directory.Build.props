@@ -1,6 +1,6 @@
 <Project>
   <PropertyGroup>
-    <ModReleaseVersion Condition="'$(ModReleaseVersion)' == ''">2.2.1</ModReleaseVersion>
+    <ModReleaseVersion Condition="'$(ModReleaseVersion)' == ''">2.5.0</ModReleaseVersion>
     <Version>$(ModReleaseVersion)</Version>
     <AssemblyVersion>$(ModReleaseVersion).0</AssemblyVersion>
     <FileVersion>$(ModReleaseVersion).0</FileVersion>

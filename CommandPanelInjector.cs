@@ -37,7 +37,17 @@ namespace RegimentsTacticalOrders
 
         protected override void Update()
         {
-            base.Update();
+            if (hotkeyCode != 0
+                && !TacticalEventBus.IsAnyModifierHeld()
+                && Input.GetKeyDown(hotkeyCode)
+                && IsValid())
+            {
+                button.onClick.Invoke();
+            }
+            if (contextIcon != null)
+            {
+                contextIcon.enabled = IsVisible() && IsInContext();
+            }
             if (icon != null && icon.enabled)
             {
                 if (IsInContext())
@@ -50,8 +60,20 @@ namespace RegimentsTacticalOrders
         }
     }
 
-    public class SpotAndPullBackButtonController : TacticalModButtonBase
+    public class SpotAndPullBackButtonController : TacticalModButtonBase, IPointerClickHandler
     {
+        public void OnPointerClick(PointerEventData eventData)
+        {
+            if (eventData != null
+                && eventData.button == PointerEventData.InputButton.Right
+                && IsValid()
+                && InputStateController.active != null
+                && MaskedMoveUserAction.instance != null)
+            {
+                InputStateController.active.PushCUA(MaskedMoveUserAction.instance);
+            }
+        }
+
         protected override void Start()
         {
             hotkeyType = eCmdButton.None;
@@ -73,41 +95,111 @@ namespace RegimentsTacticalOrders
         protected override bool IsInContext()
         {
             var ua = SpotAndPullBackUserAction.instance;
-            return ua != null && ua.hasContext;
+            if (ua != null && ua.hasContext)
+                return true;
+            var mm = MaskedMoveUserAction.instance;
+            return mm != null && mm.hasContext;
         }
     }
 
-    public class ShootAndScootButtonController : TacticalModButtonBase
+    public class ShootAndScootButtonController : TacticalModButtonBase, IPointerClickHandler
     {
+        private const string ShootScootTooltip =
+            "Shoot & Scoot\nAdvance to attack once (one volley), then reverse outside enemy range.\nRight-Click or Alt+Y (2+ units): Bounding Overwatch Leapfrog.";
+        private const string ArtyDisplaceOnTooltip =
+            "Fire & Displace: ON\nAutomatically displaces 250-320m around battery anchor after each completed salvo (skips if another order is Shift-queued).";
+        private const string ArtyDisplaceOffTooltip =
+            "Fire & Displace: OFF\nClick or press hotkey to enable automatic post-salvo counter-battery displacement for selected artillery.";
+
+        private CmdButtonTooltipCaller _tooltipCaller;
+        private bool _lastWasArtyMode;
+        private bool _lastArtyEnabled;
+        private bool _initializedVisualMode;
+
+        public void OnPointerClick(PointerEventData eventData)
+        {
+            if (eventData != null
+                && eventData.button == PointerEventData.InputButton.Right
+                && IsValid()
+                && !FireAndDisplaceManager.IsCurrentSelectionPureIndirectArtillery()
+                && BoundingOverwatchCoordinator.CanActivateForCurrentSelection()
+                && InputStateController.active != null
+                && BoundingOverwatchUserAction.instance != null)
+            {
+                InputStateController.active.PushCUA(BoundingOverwatchUserAction.instance);
+            }
+        }
+
         protected override void Start()
         {
             hotkeyType = eCmdButton.None;
+            _tooltipCaller = GetComponent<CmdButtonTooltipCaller>();
             base.Start();
             hotkeyCode = Plugin.ShootAndScootHotkey.Value;
+            RefreshContextualVisuals(force: true);
         }
 
         protected override void Update()
         {
             hotkeyCode = Plugin.ShootAndScootHotkey.Value;
+            RefreshContextualVisuals(force: false);
             base.Update();
+        }
+
+        private void RefreshContextualVisuals(bool force)
+        {
+            bool artyMode = FireAndDisplaceManager.IsCurrentSelectionPureIndirectArtillery();
+            bool artyEnabled = artyMode && FireAndDisplaceManager.IsAnySelectedBatteryEnabled();
+
+            if (!force && _initializedVisualMode && artyMode == _lastWasArtyMode && artyEnabled == _lastArtyEnabled)
+                return;
+
+            _initializedVisualMode = true;
+            _lastWasArtyMode = artyMode;
+            _lastArtyEnabled = artyEnabled;
+
+            if (icon != null)
+            {
+                icon.sprite = artyMode
+                    ? TacticalIconFactory.GetFireAndDisplaceSprite()
+                    : TacticalIconFactory.GetShootScootSprite();
+            }
+
+            if (_tooltipCaller == null)
+                _tooltipCaller = GetComponent<CmdButtonTooltipCaller>();
+
+            if (_tooltipCaller != null)
+            {
+                _tooltipCaller.text = artyMode
+                    ? (artyEnabled ? ArtyDisplaceOnTooltip : ArtyDisplaceOffTooltip)
+                    : ShootScootTooltip;
+            }
         }
 
         protected override bool IsValidPlatoon(PlatoonCore plt)
         {
-            if (plt.isNotNull() && !plt.parameters.isStatic)
+            if (plt.isNotNull() && !plt.parameters.isStatic && !plt.parameters.isSupply)
             {
-                if (!plt.parameters.isHeavyArtillery && !plt.parameters.isSupply)
-                {
+                if (FireAndDisplaceManager.IsPureIndirectArtilleryPlatoon(plt))
+                    return true;
+
+                if (!plt.parameters.isHeavyArtillery)
                     return plt.weapons.weaponSystems.Count != 0;
-                }
             }
             return false;
         }
 
         protected override bool IsInContext()
         {
+            if (FireAndDisplaceManager.IsCurrentSelectionPureIndirectArtillery())
+                return FireAndDisplaceManager.IsAnySelectedBatteryEnabled();
+
             var ua = ShootAndScootUserAction.instance;
-            return ua != null && ua.hasContext;
+            if (ua != null && ua.hasContext)
+                return true;
+
+            var bo = BoundingOverwatchUserAction.instance;
+            return bo != null && bo.hasContext;
         }
     }
 
@@ -202,6 +294,7 @@ namespace RegimentsTacticalOrders
     {
         private static Sprite _spotPullBackSprite;
         private static Sprite _shootScootSprite;
+        private static Sprite _fireDisplaceSprite;
         private static Sprite _visionOverlaySprite;
 
         public static Sprite GetSpotPullBackSprite()
@@ -216,6 +309,13 @@ namespace RegimentsTacticalOrders
             if (_shootScootSprite == null)
                 _shootScootSprite = CreateShootScootSprite();
             return _shootScootSprite;
+        }
+
+        public static Sprite GetFireAndDisplaceSprite()
+        {
+            if (_fireDisplaceSprite == null)
+                _fireDisplaceSprite = CreateFireAndDisplaceSprite();
+            return _fireDisplaceSprite;
         }
 
         public static Sprite GetVisionOverlaySprite()
@@ -374,6 +474,37 @@ namespace RegimentsTacticalOrders
             DrawAALine(tex, new Vector2(75f, 78f), new Vector2(86f, 78f), stroke);  // right
 
             // Reverse arrow below
+            DrawSleekReverseArrow(tex, stroke);
+
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+        }
+
+        private static Sprite CreateFireAndDisplaceSprite()
+        {
+            const int size = 128;
+            const float stroke = 2.8f;
+            var tex = NewTex(size);
+
+            // NATO Artillery dot + indirect ballistic parabolic arc in upper two-thirds
+            DrawAADisc(tex, 36f, 64f, 5.2f);
+            int arcSteps = 28;
+            Vector2 prev = Vector2.zero;
+            for (int i = 0; i <= arcSteps; i++)
+            {
+                float t = (float)i / arcSteps;
+                float x = Mathf.Lerp(36f, 94f, t);
+                float y = 64f + 4f * t * (1f - t) * 34f;
+                Vector2 pt = new Vector2(x, y);
+                if (i > 0)
+                    DrawAALine(tex, prev, pt, stroke);
+                prev = pt;
+            }
+            // Impact burst ticks at right end of ballistic arc (94, 64)
+            DrawAALine(tex, new Vector2(94f, 64f), new Vector2(85f, 71f), 2.4f);
+            DrawAALine(tex, new Vector2(94f, 64f), new Vector2(97f, 74f), 2.4f);
+
+            // Displacement arrow below
             DrawSleekReverseArrow(tex, stroke);
 
             tex.Apply();
@@ -594,7 +725,33 @@ namespace RegimentsTacticalOrders
 
             _ = SpotAndPullBackUserAction.instance;
             _ = ShootAndScootUserAction.instance;
+            _ = MaskedMoveUserAction.instance;
+            _ = BoundingOverwatchUserAction.instance;
             _ = TacticalVisionOverlay.EnsureInstance();
+            _ = TacticalTimeController.EnsureInstance();
+            _ = FireAndDisplaceManager.EnsureInstance();
+            _ = EnemyThreatInspector.EnsureInstance();
+            _ = TacticalThreatGridView.EnsureInstance();
+            _ = RefitRotationManager.EnsureInstance();
+            _ = AcousticBearingTracker.EnsureInstance();
+            _ = TotSyncManager.EnsureInstance();
+            _ = BoundingOverwatchCoordinator.EnsureInstance();
+
+            if (__instance.retreatModCmdButton != null
+                && __instance.retreatModCmdButton.GetComponent<RetreatButtonRightClickBridge>() == null)
+            {
+                __instance.retreatModCmdButton.gameObject.AddComponent<RetreatButtonRightClickBridge>();
+            }
+
+            var rootCanvas = __instance.GetComponentInParent<Canvas>();
+            if (rootCanvas != null)
+            {
+                TacticalCrisisAlertsHUD.AttachToHudCanvas(rootCanvas.rootCanvas.transform);
+            }
+            else
+            {
+                _ = TacticalCrisisAlertsHUD.EnsureInstance();
+            }
 
             RectTransform stopParent = __instance.stopCmdButton.transform.parent as RectTransform;
             RectTransform attackParent = __instance.attackCmdButton.transform.parent as RectTransform;
@@ -687,7 +844,7 @@ namespace RegimentsTacticalOrders
                     colRect,
                     SpotBtnName,
                     TacticalIconFactory.GetSpotPullBackSprite(),
-                    "Spot & Pull Back\nMove until an enemy is spotted, then reverse outside its range.",
+                    "Spot & Pull Back / Masked Move\nLeft-Click: Advance until enemy spotted, then reverse outside range.\nRight-Click (or J): Plot Covered / Dead-Ground Masked Route.",
                     eModBtnKind.SpotAndPullBack);
 
                 CreateModButton(
@@ -786,8 +943,14 @@ namespace RegimentsTacticalOrders
                     case eModBtnKind.ShootAndScoot:
                         btnRef.onClick.AddListener(() =>
                         {
-                            if (InputStateController.active != null && ShootAndScootUserAction.instance != null)
+                            if (FireAndDisplaceManager.IsCurrentSelectionPureIndirectArtillery())
+                            {
+                                FireAndDisplaceManager.ToggleForCurrentSelection();
+                            }
+                            else if (InputStateController.active != null && ShootAndScootUserAction.instance != null)
+                            {
                                 InputStateController.active.PushCUA(ShootAndScootUserAction.instance);
+                            }
                         });
                         break;
                     case eModBtnKind.VisionOverlay:

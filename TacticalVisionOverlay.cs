@@ -1095,7 +1095,7 @@ namespace RegimentsTacticalOrders
 
         private void LateUpdate()
         {
-            if (CurrentMode == eTacticalOverlayMode.Off || !GameQueries.isInScene)
+            if (CurrentMode == eTacticalOverlayMode.Off || !GameQueries.isInScene || !TacticalEventBus.IsWorldGuiVisible())
             {
                 SetRenderersVisible(false);
                 return;
@@ -3304,8 +3304,11 @@ namespace RegimentsTacticalOrders
 
         private void OnGUI()
         {
-            if (!GameQueries.isInScene)
+            if (!GameQueries.isInScene || !TacticalEventBus.IsMainHudVisible())
+            {
+                UpdateOptionsRaycastShield(false, default);
                 return;
+            }
 
             if (InputStateController.active != null && InputStateController.active.isInputDisabled)
                 return;
@@ -3395,7 +3398,7 @@ namespace RegimentsTacticalOrders
         private void DrawOptionsPanel(float topY)
         {
             const float panelW = 492f;
-            const float panelH = 478f;
+            const float panelH = 580f;
             float px = (Screen.width - panelW) * 0.5f;
             Rect panelRect = new Rect(px, topY, panelW, panelH);
 
@@ -3562,6 +3565,56 @@ namespace RegimentsTacticalOrders
             }
             cy += 24f;
 
+            // v2.3.0 Command Pacing, Crisis Pills, Artillery Displace & Enemy Inspector toggles
+            if (DrawTogglePill(new Rect(cx, cy, halfW, 21f), "Crisis Alert Pills (` = Jump)", Plugin.EnableCrisisAlerts.Value))
+            {
+                Plugin.EnableCrisisAlerts.Value = !Plugin.EnableCrisisAlerts.Value;
+                changed = true;
+            }
+            if (DrawTogglePill(new Rect(cx + halfW + 6f, cy, halfW, 21f), "Ambush Auto-Slow ([/] Speed)", Plugin.EnableAmbushAutoSlow.Value))
+            {
+                Plugin.EnableAmbushAutoSlow.Value = !Plugin.EnableAmbushAutoSlow.Value;
+                changed = true;
+            }
+            cy += 24f;
+
+            if (DrawTogglePill(new Rect(cx, cy, halfW, 21f), "Enemy Click/Alt Threat Rings", Plugin.EnableEnemyThreatInspector.Value))
+            {
+                Plugin.EnableEnemyThreatInspector.Value = !Plugin.EnableEnemyThreatInspector.Value;
+                changed = true;
+            }
+            if (DrawTogglePill(new Rect(cx + halfW + 6f, cy, halfW, 21f), "Arty Auto Fire & Displace", Plugin.DefaultArtilleryFireAndDisplace.Value))
+            {
+                Plugin.DefaultArtilleryFireAndDisplace.Value = !Plugin.DefaultArtilleryFireAndDisplace.Value;
+                changed = true;
+            }
+            cy += 24f;
+
+            if (DrawTogglePill(new Rect(cx, cy, halfW, 21f), "Refit Auto-Return (K = Supply)", Plugin.AutoReturnAfterRefit.Value))
+            {
+                Plugin.AutoReturnAfterRefit.Value = !Plugin.AutoReturnAfterRefit.Value;
+                changed = true;
+            }
+            if (DrawTogglePill(new Rect(cx + halfW + 6f, cy, halfW, 21f), "Include 0.25x Ultra-SlowMo", Plugin.IncludeQuarterSpeed.Value))
+            {
+                Plugin.IncludeQuarterSpeed.Value = !Plugin.IncludeQuarterSpeed.Value;
+                TacticalTimeController.SyncActivePanelIfPresent();
+                changed = true;
+            }
+            cy += 24f;
+
+            if (DrawTogglePill(new Rect(cx, cy, halfW, 21f), "Counter-Battery & ATGM Cones", Plugin.EnableAcousticBearingCones.Value))
+            {
+                Plugin.EnableAcousticBearingCones.Value = !Plugin.EnableAcousticBearingCones.Value;
+                changed = true;
+            }
+            if (DrawTogglePill(new Rect(cx + halfW + 6f, cy, halfW, 21f), "TOT Assault Sync ([T] / Alt)", Plugin.EnableTotSync.Value))
+            {
+                Plugin.EnableTotSync.Value = !Plugin.EnableTotSync.Value;
+                changed = true;
+            }
+            cy += 24f;
+
             // Layer filter row (4 compact pills + Selected Only)
             float qtrW = (cw - 12f) / 4f;
             if (DrawTogglePill(new Rect(cx + 0 * (qtrW + 4f), cy, qtrW, 21f), "Blue LOS", Plugin.OverlayShowSightFrontier.Value))
@@ -3628,6 +3681,15 @@ namespace RegimentsTacticalOrders
                 Plugin.OverlayShowStealthCover.Value = true;
                 Plugin.OverlayShowEnemyKillZones.Value = true;
                 Plugin.OverlayShowEnemySightlines.Value = true;
+                Plugin.EnableCrisisAlerts.Value = true;
+                Plugin.EnableAmbushAutoSlow.Value = false;
+                Plugin.EnableEnemyThreatInspector.Value = true;
+                Plugin.DefaultArtilleryFireAndDisplace.Value = true;
+                Plugin.AutoReturnAfterRefit.Value = false;
+                Plugin.IncludeQuarterSpeed.Value = false;
+                Plugin.EnableAcousticBearingCones.Value = true;
+                Plugin.EnableTotSync.Value = true;
+                TacticalTimeController.SyncActivePanelIfPresent();
                 changed = true;
             }
 

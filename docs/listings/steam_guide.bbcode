@@ -1,5 +1,5 @@
-[h1]Regiments Tactical Orders & NATO Vision Overlay (v2.2.1)[/h1]
-A lightweight tactical QoL, 3D vector NATO situational-awareness map, and platoon order-automation mod for [b]Regiments[/b] — with both a [b]1-Click Windows Installer/Uninstaller[/b] and a [b]Single Drop-In All-in-One ZIP[/b] (works on Windows & Steam Deck).
+[h1]Regiments Tactical Orders & NATO Vision Overlay (v2.5.0)[/h1]
+A lightweight tactical QoL, 3D vector NATO situational-awareness map, combined-arms synchronization, and platoon maneuver-automation mod for [b]Regiments[/b] — with both a [b]1-Click Windows Installer/Uninstaller[/b] and a [b]Single Drop-In All-in-One ZIP[/b] (works on Windows & Steam Deck).
 
 [hr][/hr]
 
@@ -11,14 +11,14 @@ https://github.com/AdamCrusader/RegimentsTacticalOrders/releases/latest
 
 [b]Option A — 1-Click Windows Installer & Uninstaller (Easiest)[/b]
 [olist]
-[*]Download [b]RegimentsTacticalOrders_v2.2.1_Setup.exe[/b] and run it. [i](If Windows SmartScreen appears on the unsigned open-source EXE, click More info -> Run anyway, or use Option B's ZIP below.)[/i]
+[*]Download [b]RegimentsTacticalOrders_v2.5.0_Setup.exe[/b] and run it. [i](If Windows SmartScreen appears on the unsigned open-source EXE, click More info -> Run anyway, or use Option B's ZIP below.)[/i]
 [*]Setup automatically finds your Steam [i]Regiments[/i] folder across all drives. Click [b]Install Mod[/b].
 [*]Launch [b]Regiments[/b] through Steam! Run Setup again anytime to [b]Update[/b] or [b]Uninstall[/b] in one click.
 [/olist]
 
 [b]Option B — Single Drop-In ZIP (No EXE / Manual / Steam Deck)[/b]
 [olist]
-[*]Download [b]RegimentsTacticalOrders_v2.2.1_AllInOne.zip[/b].
+[*]Download [b]RegimentsTacticalOrders_v2.5.0_AllInOne.zip[/b].
 [*]In Steam, right-click [b]Regiments -> Manage -> Browse local files[/b].
 [*]Extract all files from the ZIP directly into that [code]Regiments[/code] folder (next to [code]Regiments.exe[/code]).
 [*][b]Steam Deck / Linux Proton:[/b] Under [i]Regiments -> Properties -> Launch Options[/i], paste:
@@ -27,20 +27,28 @@ https://github.com/AdamCrusader/RegimentsTacticalOrders/releases/latest
 
 [hr][/hr]
 
-[h2]What the Mod Adds (Default Hotkeys + 3 New HUD Buttons)[/h2]
+[h2]What the Mod Adds (Conflict-Free Hotkeys + 3 HUD Buttons)[/h2]
 [list]
 [*][b]Tap [U] (or Hold [U] while Off to Peek) — True-Vector 3D NATO Vision & Threat Map:[/b]
-Uses the game's authentic 3D terrain elevation, forest/urban cover density, hedgerow penalties, night-vision ratings, and active smoke screens to draw crisp 3D vector contour lines, inward NATO hachure ticks, and world-tiled diagonal stealth cover hatching ([b]0.42 MB VRAM[/b], [b]0% CPU while paused[/b]). Automatically switches Red Kill-Zones to treetop AA/SAM threats when a friendly Helicopter is selected!
-[*][b][Shift + U] / [F8] / Right-Click HUD Button — Live In-Game Settings Panel:[/b]
-1-click styles ([i]Subtle[/i], [i]Bold NATO[/i], [i]Lines+Ticks 0% Fill[/i], [i]Soft Wash[/i]) plus live sliders for line thickness, brightness, opacity, camera spotlight radius, order-plotting auto-dim, and performance presets ([i]Low[/i] to [i]Ultra[/i]).
-[*][b][Y] — Shoot & Scoot ("Silent Scoot"):[/b]
-Advances until in range, waits 1.5s after the first shot so the whole platoon finishes its opening volley, then switches to [i]Hold Fire[/i] while reversing (frontal armor forward) to break enemy contact immediately.
-[*][b][G] — Spot & Pull Back:[/b]
-Recon/armor advances until an enemy is spotted, then automatically reverses outside enemy direct-fire range + safety buffer (180m default).
-[*][b][Alt + Click] — Hull-Down Military Firing Crest Snap:[/b]
-While plotting [b]Y[/b] or [b]G[/b], highlights the exact first hill crest where your platoon gains LOS & range (with a [code]+m / -m[/code] range-advantage indicator) and snaps your order onto that crest when holding [b]Alt[/b].
-[*][b][C] — LOS Tool Carries Platoon Ranges:[/b]
-Holding [b]C[/b] with a platoon selected carries its actual labeled Vision and Weapon Range circles onto your cursor.
+Uses authentic 3D terrain elevation, forest/urban cover density, hedgerow penalties, night-vision ratings, and active smoke screens to draw crisp 3D vector contour lines, inward NATO hachure ticks, and world-tiled diagonal stealth cover hatching ([b]0.42 MB VRAM[/b], [b]0% CPU while paused[/b]). Automatically switches Red Kill-Zones to treetop AA/SAM threats when a friendly Helicopter is selected!
+[*][b][Shift + U] / [F8] / Right-Click Overlay Button — Live In-Game Settings Panel:[/b]
+1-click styles ([i]Subtle[/i], [i]Bold NATO[/i], [i]Lines+Ticks 0% Fill[/i], [i]Soft Wash[/i]) plus live sliders and toggles for every tactical feature.
+[*][b][J] (or Right-Click [G] Button) — Masked Move (Dead-Ground Route Plotter):[/b]
+Routes 3–5 waypoints through terrain defilade and forest cover around spotted enemy kill-zones (even when the overlay is Off; hold [b]Alt[/b] for Attack-Move).
+[*][b][Y] — Shoot & Scoot ("Silent Scoot") & Artillery Fire & Displace:[/b]
+Combat platoons fire a 1.5s opening volley then reverse silently under [i]Hold Fire[/i] to break contact. Selecting pure indirect artillery turns [b]Y[/b] into a [b]Fire & Displace[/b] toggle (auto-scoots 250–320m after each completed salvo while preserving RefitZone supply coverage).
+[*][b][Alt + Y] (or Right-Click [Y] Button, 2+ units) — Multi-Platoon Bounding Overwatch:[/b]
+Splits 2+ combat platoons into Overwatch & Bounding teams that leapfrog crest-to-crest along offset firing rails, freezing swaps automatically while suppressed or engaged.
+[*][b][G] — Spot & Pull Back + [Alt + Click] Hull-Down Firing Crest Snap:[/b]
+Advances until an enemy is spotted, then reverses outside enemy direct-fire range + safety buffer (180m). Holding [b]Alt[/b] snaps [b]Y[/b] or [b]G[/b] onto the exact first hill crest with LOS & range.
+[*][b][T] (or Hold [Alt] near Strike Ring) — Time-on-Target (TOT) Smoke & Assault Sync:[/b]
+Holds assaulting platoons in cover so they hit Smoke right as it blooms ([code]T_impact + 4s[/code]) or cross the HE Blast Safe Line 2s after the final friendly artillery shell explodes.
+[*][b][K] (or Right-Click Retreat Button) — Resupply & Return Rotation:[/b]
+Saves your frontline post, safely disengages to the nearest active on-map RefitZone (zero off-map retreat risk, tracks moving Supply Trucks), and pops a 1-click [b]Return Pill[/b] when refitted.
+[*][b][[] / []] / [\] Tactical Slow-Mo (0.50x / 0.75x) & [`] Off-Screen Crisis Alert Pills:[/b]
+Unlocks 0.50x & 0.75x tactical slow-motion ([b]\[/b] toggles 0.50x <-> 1.00x) and clickable NATO alert pills for off-screen ATGM/flank hits, unit loss, panic, low ammo, and refit completion.
+[*][b]Enemy Click / [Alt+Hover] 3D Threat Inspector, Counter-Battery Ellipses & [C] LOS Unit Ranges:[/b]
+Inspect any identified enemy's 3D terrain-masked Gun/ATGM/AA rings + range-delta badge; track unspotted on-map artillery salvos via jittered CEP ellipses and incoming ATGMs via fixed-1600m bearing wedges; and carry unit ranges onto the [b]C[/b] LOS tool.
 [/list]
 
 [hr][/hr]

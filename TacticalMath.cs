@@ -342,6 +342,115 @@ namespace RegimentsTacticalOrders
             return res;
         }
 
+        /// <summary>
+        /// Topographic fallback crest & treeline solver for Bounding Overwatch (1C) when advancing into
+        /// unspotted fog-of-war (no spotted enemy ahead yet). Scores candidate halt points near nominalBoundEnd
+        /// by local elevation prominence, forward LOS sightline reach (>= 800m along advanceDir), and forest/urban cover edges.
+        /// </summary>
+        public static Vector3 FindTopographicOverwatchPoint(
+            PlatoonCore samplePlatoon,
+            Vector3 legStart,
+            Vector3 nominalBoundEnd,
+            Vector3 advanceDirXZ)
+        {
+            Vector3 fallback = MapHeightQueries.GetAlignedPosition(nominalBoundEnd, onlyPositive: true);
+            if (LOSMap.active == null || !LOSMap.active.mapData.map.IsCreated)
+                return fallback;
+
+            if (advanceDirXZ.sqrMagnitude < 0.001f)
+            {
+                advanceDirXZ = (nominalBoundEnd - legStart);
+                advanceDirXZ.y = 0f;
+                if (advanceDirXZ.sqrMagnitude < 0.001f)
+                    return fallback;
+            }
+            advanceDirXZ.Normalize();
+            Vector3 rightXZ = new Vector3(advanceDirXZ.z, 0f, -advanceDirXZ.x);
+
+            Bounds playBounds = MapInfo.GetPlayBounds();
+            LOSMapData mapData = LOSMap.active.mapData;
+            MobilityMap mobMap = MobilityMap.active;
+            var obscur = VisibilityManager.active != null ? VisibilityManager.active.obscurData : default;
+            int smokeCnt = (VisibilityManager.active != null && obscur.IsCreated) ? VisibilityManager.active.obscurCount : 0;
+
+            float legLen = Vector3.Distance(legStart._XZ(), nominalBoundEnd._XZ());
+            if (legLen < 80f)
+                return fallback;
+
+            float[] alongFracs = { 0.72f, 0.86f, 1.00f, 1.12f };
+            float[] latOffsets = { 0f, -45f, 45f };
+
+            Vector3 bestPos = fallback;
+            float bestScore = float.NegativeInfinity;
+
+            for (int ai = 0; ai < alongFracs.Length; ai++)
+            {
+                Vector3 baseAlong = legStart + advanceDirXZ * (legLen * alongFracs[ai]);
+                for (int li = 0; li < latOffsets.Length; li++)
+                {
+                    Vector3 candXZ = new Vector3(
+                        baseAlong.x + rightXZ.x * latOffsets[li],
+                        0f,
+                        baseAlong.z + rightXZ.z * latOffsets[li]);
+
+                    if (!LOSCastUtils.IsInBounds(candXZ, playBounds))
+                        continue;
+
+                    Vector3 candWorld = MapHeightQueries.GetAlignedPosition(candXZ, onlyPositive: true);
+                    if (samplePlatoon != null && !samplePlatoon.parameters.isHelicopter && samplePlatoon.path != null && !samplePlatoon.path.IsReachable(candWorld))
+                        continue;
+
+                    // Compare elevation against terrain 250m & 550m further ahead along advance axis
+                    Vector3 probeNearXZ = candXZ + advanceDirXZ * 260f;
+                    Vector3 probeFarXZ = candXZ + advanceDirXZ * 620f;
+                    float hHere = candWorld.y;
+                    float hAhead = LOSCastUtils.IsInBounds(probeNearXZ, playBounds)
+                        ? MapHeightQueries.GetHeightAt(probeNearXZ, onlyPositive: true)
+                        : hHere;
+                    float prominence = hHere - hAhead;
+
+                    // Score forward sightline reach up to 950m along advanceDirXZ
+                    float forwardReach = 250f;
+                    if (LOSCastUtils.IsInBounds(probeFarXZ, playBounds))
+                    {
+                        mapData.SampleCell(candXZ, 2f, out int cLev, out _);
+                        Vector3 eyeFrom = new Vector3(candXZ.x, Mathf.Max(hHere, Mathf.Max(0, cLev) * 5f) + 6f, candXZ.z);
+
+                        Vector3 target900XZ = candXZ + advanceDirXZ * 900f;
+                        if (!LOSCastUtils.IsInBounds(target900XZ, playBounds))
+                            target900XZ = probeFarXZ;
+                        float hTgt = MapHeightQueries.GetHeightAt(target900XZ, onlyPositive: true);
+                        mapData.SampleCell(target900XZ, 2f, out int tLev, out _);
+                        Vector3 eyeTo = new Vector3(target900XZ.x, Mathf.Max(hTgt, Mathf.Max(0, tLev) * 5f) + 6f, target900XZ.z);
+
+                        LOSCastNativeData cast = default;
+                        cast = LOSMapCasterJobs.Cast(cast, eyeFrom, eyeTo, 2f, 950f, mapData, playBounds, obscur, smokeCnt, stopAtHeightBlock: true, ignoreHeightDiff: false);
+                        forwardReach = Vector3.Distance(candXZ, new Vector3(cast.stopPos.x, 0f, cast.stopPos.z));
+                    }
+
+                    // Cover edge bonus (standing in Forest/Urban while maintaining >= 450m forward sightline!)
+                    float coverBonus = 0f;
+                    if (mobMap != null)
+                    {
+                        mobMap.GetData(candXZ, out _, out eCover cov);
+                        if ((cov == eCover.Forest || cov == eCover.Urban) && forwardReach >= 420f)
+                            coverBonus = 38f;
+                    }
+
+                    float distPenalty = Mathf.Abs(alongFracs[ai] - 1.0f) * 35f + Mathf.Abs(latOffsets[li]) * 0.15f;
+                    float score = prominence * 3.2f + forwardReach * 0.11f + coverBonus - distPenalty;
+
+                    if (score > bestScore)
+                    {
+                        bestScore = score;
+                        bestPos = candWorld;
+                    }
+                }
+            }
+
+            return bestPos;
+        }
+
         public static bool TryComputeSafeReversePoint(
             PlatoonCore platoon,
             List<ITargetable> enemies,

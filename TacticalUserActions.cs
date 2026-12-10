@@ -392,6 +392,14 @@ namespace RegimentsTacticalOrders
             if (ss != null && ss.hasContext)
                 return true;
 
+            var mm = MaskedMoveUserAction.instance;
+            if (mm != null && mm.hasContext)
+                return true;
+
+            var bo = BoundingOverwatchUserAction.instance;
+            if (bo != null && bo.hasContext)
+                return true;
+
             var am = AttackMoveUserAction.instance;
             if (am != null && am.hasContext)
                 return true;
@@ -460,6 +468,7 @@ namespace RegimentsTacticalOrders
             int usedLines = 0;
 
             if (GameQueries.isInScene
+                && TacticalEventBus.IsWorldGuiVisible()
                 && (Plugin.ShowActiveOrderHUD == null || Plugin.ShowActiveOrderHUD.Value)
                 && GameQueries.activePlayer?.selection?.list != null)
             {
@@ -531,7 +540,7 @@ namespace RegimentsTacticalOrders
 
         private void OnGUI()
         {
-            if (!GameQueries.isInScene || Event.current.type != EventType.Repaint)
+            if (!GameQueries.isInScene || Event.current.type != EventType.Repaint || !TacticalEventBus.IsMainHudVisible())
                 return;
             if (InputStateController.active != null && InputStateController.active.isInputDisabled)
                 return;
@@ -567,7 +576,30 @@ namespace RegimentsTacticalOrders
                         : "<color=#AAB4C2>[Hold ALT to Snap]</color>";
                     string full = $"<b><color=#EEB75C>▲ FIRING CREST ({Mathf.RoundToInt(cr.distToThreat)}m)</color></b>  •  {advText}  {snapHint}";
 
-                    DrawWorldPill(sp.x, Screen.height - sp.y - 26f, 410f, 22f, full);
+                     DrawWorldPill(sp.x, Screen.height - sp.y - 26f, 410f, 22f, full);
+                }
+            }
+
+            // 1b. Floating Masked Move (J) exposure & detour readout while aiming MaskedMoveUserAction
+            if (MaskedMoveUserAction.instance != null
+                && MaskedMoveUserAction.instance.hasContext
+                && MaskedMoveUserAction.instance.ActivePreviewRoute.valid
+                && CursorData.active != null
+                && CursorData.active.isInPlayField)
+            {
+                MaskedRouteResult mr = MaskedMoveUserAction.instance.ActivePreviewRoute;
+                Vector3 sp = cam.WorldToScreenPoint(CursorData.active.terrainPosition + Vector3.up * 8f);
+                if (sp.z > 1f)
+                {
+                    int detourExtra = Mathf.Max(0, Mathf.RoundToInt(mr.totalDistanceMeters - mr.straightDistanceMeters));
+                    bool altAttack = Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt);
+                    string expPart = mr.exposedDistanceMeters <= 12f
+                        ? $"<color=#6CE89E><b>✓ 100% MASKED</b></color> <color=#CFD6E0>(+{detourExtra}m detour, {mr.waypoints.Count} legs)</color>"
+                        : $"<color=#FF8478><b>⚠ {Mathf.RoundToInt(mr.exposedDistanceMeters)}m EXPOSED</b></color> <color=#CFD6E0>(+{detourExtra}m detour)</color>";
+                    string modePart = altAttack
+                        ? "<color=#F5BC54>[ALT: Attack-Move]</color>"
+                        : "<color=#AAB4C2>[Hold ALT = Attack-Move]</color>";
+                    DrawWorldPill(sp.x, Screen.height - sp.y - 30f, 430f, 22f, $"{expPart}  •  {modePart}");
                 }
             }
 

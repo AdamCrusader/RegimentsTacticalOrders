@@ -8,14 +8,14 @@ HOW TO PUBLISH ON NEXUS MODS (AND OPEN THE "REGIMENTS" NEXUS CATEGORY):
    attached to the draft!)
 3. Upload the 5 images from docs/images/01..05_*.jpg as your mod images.
 4. Under the "Files" tab, upload BOTH:
-   - Main File #1: RegimentsTacticalOrders_v2.2.1_Setup.exe ("1-Click Offline Installer & Uninstaller - Includes BepInEx")
-   - Main File #2: RegimentsTacticalOrders_v2.2.1_AllInOne.zip ("Manual All-in-One Drop-In Zip - Includes BepInEx (Windows & Steam Deck)")
-   - Optional File: RegimentsTacticalOrders_v2.2.1_PluginOnly.zip ("Plugin DLL Only - For Existing BepInEx Users")
+   - Main File #1: RegimentsTacticalOrders_v2.5.0_Setup.exe ("1-Click Offline Installer & Uninstaller - Includes BepInEx")
+   - Main File #2: RegimentsTacticalOrders_v2.5.0_AllInOne.zip ("Manual All-in-One Drop-In Zip - Includes BepInEx (Windows & Steam Deck)")
+   - Optional File: RegimentsTacticalOrders_v2.5.0_PluginOnly.zip ("Plugin DLL Only - For Existing BepInEx Users")
 5. Paste everything below this comment block into the Detailed Description box.
 ===============================================================================
 [/comment]
-[size=5][b]Regiments Tactical Orders & NATO Vision Overlay (v2.2.1)[/b][/size]
-A lightweight, performance-engineered tactical QoL, 3D situational-awareness, and platoon order-automation mod for [b]Regiments[/b] (Steam & GOG).
+[size=5][b]Regiments Tactical Orders & NATO Vision Overlay (v2.5.0)[/b][/size]
+A lightweight, performance-engineered tactical QoL, 3D Cold War situational-awareness, combined-arms synchronization, and platoon maneuver-automation mod for [b]Regiments[/b] (Steam & GOG).
 
 [line]
 
@@ -24,7 +24,7 @@ A lightweight, performance-engineered tactical QoL, 3D situational-awareness, an
 
 [b]Option A — 1-Click Windows Installer & Uninstaller (Easiest)[/b]
 [list=1]
-[*]Download [b]RegimentsTacticalOrders_v2.2.1_Setup.exe[/b] from the Files tab and run it.
+[*]Download [b]RegimentsTacticalOrders_v2.5.0_Setup.exe[/b] from the Files tab and run it.
 [i](If Windows SmartScreen pops up on the unsigned open-source EXE, click [b]More info -> Run anyway[/b], or use Option B's plain ZIP below.)[/i]
 [*]Setup automatically detects your Steam or GOG [i]Regiments[/i] folder across all drives. Click [b]Install Mod[/b].
 [*]Launch [b]Regiments[/b] normally! Run Setup again anytime to [b]Update[/b] or [b]Uninstall[/b] in one click.
@@ -32,7 +32,7 @@ A lightweight, performance-engineered tactical QoL, 3D situational-awareness, an
 
 [b]Option B — Single All-in-One Drop-In ZIP (No EXE / Manual / Steam Deck)[/b]
 [list=1]
-[*]Download [b]RegimentsTacticalOrders_v2.2.1_AllInOne.zip[/b].
+[*]Download [b]RegimentsTacticalOrders_v2.5.0_AllInOne.zip[/b].
 [*]Open your [i]Regiments[/i] game folder (in Steam: right-click [i]Regiments[/i] -> [b]Manage -> Browse local files[/b]).
 [*]Extract [b]all files[/b] directly into that folder so [font=Courier New]winhttp.dll[/font] and [font=Courier New]BepInEx[/font] sit next to [font=Courier New]Regiments.exe[/font].
 [*][b]Steam Deck / Linux Proton users:[/b] Add this to Steam Launch Options:
@@ -41,21 +41,29 @@ A lightweight, performance-engineered tactical QoL, 3D situational-awareness, an
 
 [line]
 
-[size=4][b]Key Features & Default Hotkeys[/b][/size]
+[size=4][b]Key Features & Default Hotkeys (v2.5.0)[/b][/size]
 
 [list]
 [*][b][U] True-Vector NATO Tactical Vision & Threat Map (Tap U to Cycle / Hold U to Peek):[/b]
-Evaluates real 3D terrain elevation, forest & urban thickness, hedgerow penalties, night-vision ratings, and active smoke screens. Renders razor-sharp 3D vector contour curves with inward NATO hachure ticks, world-tiled diagonal cover hatching, a camera-focus spotlight (no distant horizon clutter), and automatic Helicopter AA treetop threat switching—all in just [b]0.42 MB VRAM[/b] and [b]0% CPU while paused[/b].
-[*][b][Shift + U / F8 / Right-Click HUD Button] Live In-Game Overlay & UX Settings Panel:[/b]
-Switch instant 1-click styles ([i]Subtle[/i], [i]Bold NATO[/i], [i]Lines+Ticks 0% Fill[/i], [i]Soft Wash[/i]) and tune thickness, brightness, opacity, spotlight radius, auto-dim, and quality presets live at 120+ FPS.
-[*][b][Y] Shoot & Scoot ("Silent Scoot"):[/b]
-Platoon advances to engage, completes its 1.5s opening volley after first shot, then temporarily switches to [i]Hold Fire[/i] while reversing (keeping frontal armor toward the enemy) so weapon-noise stealth recovers immediately to break contact.
-[*][b][G] Spot & Pull Back:[/b]
-Recon/armor advances until an enemy is spotted, then immediately reverses outside enemy direct-fire range + safety buffer (180m default).
-[*][b][Alt + Click] Hull-Down Firing Crest ("Keyhole") Snap:[/b]
-While aiming [b]Y[/b] or [b]G[/b] toward spotted enemies, marks the exact first hill crest where your platoon gains LOS & range, shows whether you outrange the threat ([font=Courier New]+240m[/font] / [font=Courier New]-180m[/font]), and snaps your destination to that military crest when holding [b]Alt[/b].
-[*][b][C] LOS Tool Carries Unit Ranges:[/b]
-Holding [b]C[/b] with a platoon selected carries its actual labeled Vision and Weapon Range circles onto your cursor.
+Evaluates real 3D terrain elevation, forest & urban thickness, hedgerow penalties, night-vision ratings, and active smoke screens. Renders razor-sharp 3D vector contour curves with inward NATO hachure ticks, world-tiled diagonal cover hatching, camera-focus spotlighting, and automatic Helicopter AA treetop threat switching—all in just [b]0.42 MB VRAM[/b] and [b]0% CPU while paused[/b].
+[*][b][Shift + U / F8 / Right-Click Overlay Button] Live In-Game Overlay & UX Settings Panel:[/b]
+Switch instant 1-click styles ([i]Subtle[/i], [i]Bold NATO[/i], [i]Lines+Ticks 0% Fill[/i], [i]Soft Wash[/i]) and tune thickness, brightness, opacity, spotlight radius, auto-dim, and feature toggles live at 120+ FPS.
+[*][b][J / Right-Click G Button] Masked Move (Dead-Ground & Forest Route Plotter):[/b]
+Plots a 3–5 waypoint covered route around spotted enemy kill-zones and sightlines (even when the Vision Overlay is Off). Hold [b]Alt[/b] at click for Attack-Move posture, or [b]Shift[/b] to queue.
+[*][b][Y] Context-Smart Shoot & Scoot / Artillery Fire & Displace:[/b]
+For combat units, fires a 1.5s opening volley then reverses silently under [i]Hold Fire[/i] to break contact. When pure indirect artillery is selected, toggles [b]Fire & Displace[/b] (auto-scoots 250–320m after each completed salvo while preserving RefitZone supply coverage; defaults ON for SPGs/MLRS, OFF for towed guns).
+[*][b][Alt + Y / Right-Click Y Button] Multi-Platoon Bounding Overwatch (2+ Units):[/b]
+Splits 2+ selected combat platoons into Overwatch and Bounding elements that leapfrog crest-to-crest along offset firing rails, automatically freezing swaps if either element is suppressed or engaged.
+[*][b][G] Spot & Pull Back + [Alt + Click] Hull-Down Firing Crest Snap:[/b]
+Advances until an enemy is spotted, then reverses outside enemy direct-fire range + safety buffer. While aiming [b]Y[/b] or [b]G[/b], marks the exact first hill crest where your platoon gains LOS & range and snaps onto it with [b]Alt + Click[/b].
+[*][b][T / Alt near Strike] Time-on-Target (TOT) Smoke & Assault Sync:[/b]
+Holds assaulting platoons in cover so they hit [b]Smoke screens[/b] right as smoke blooms ([font=Courier New]T_impact + 4s[/font]) or cross the [b]HE Blast Safe Line[/b] 2s after the final friendly artillery shell explodes (zero friendly-fire risk).
+[*][b][K / Right-Click Retreat Button] Resupply & Return Rotation:[/b]
+Saves your frontline post, safely disengages to the nearest active on-map RefitZone (never retreats off-map, tracks moving Supply Trucks, auto-mounts dismounted mech infantry), and pops a 1-click [b]Return Pill[/b] when refitted.
+[*][b][[ / ] / \] Tactical Slow-Mo (0.50x / 0.75x) & [`] Off-Screen Crisis Alert Pills:[/b]
+Unlocks 0.50x & 0.75x tactical slow-motion ([b]\[/b] toggles 0.50x <-> 1.00x) and shows clickable NATO alert pills for off-screen ATGM/flank hits, unit loss, panic, critical ammo, and refit completion.
+[*][b]Enemy Click / Alt+Hover 3D Threat Inspector, Counter-Battery CEP Ellipses & [C] LOS Unit Ranges:[/b]
+Click or Alt-hover any identified enemy to see its isolated 3D terrain-masked Gun/ATGM/AA rings + range-delta matchup badge; track unspotted on-map enemy artillery salvos via jittered CEP ellipses and incoming ATGMs via fixed-1600m bearing wedges; and carry your selected platoon's ranges onto the [b]C[/b] LOS tool.
 [/list]
 
 [line]

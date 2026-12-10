@@ -11,7 +11,7 @@ namespace RegimentsTacticalOrders
     {
         public const string PluginGuid = "com.regiments.tacticalorders";
         public const string PluginName = "Regiments Tactical Orders";
-        public const string PluginVersion = "2.2.1";
+        public const string PluginVersion = "2.5.0";
 
         public static ManualLogSource Log { get; private set; }
         public static Plugin Instance { get; private set; }
@@ -60,6 +60,28 @@ namespace RegimentsTacticalOrders
         public static ConfigEntry<bool> OverlayShowStealthCover { get; private set; }
         public static ConfigEntry<bool> OverlayShowEnemyKillZones { get; private set; }
         public static ConfigEntry<bool> OverlayShowEnemySightlines { get; private set; }
+
+        // v2.3.0 Command Pacing, Crisis Alerts, Artillery Fire & Displace, and Enemy Threat Inspector
+        public static ConfigEntry<KeyCode> SpeedDownHotkey { get; private set; }
+        public static ConfigEntry<KeyCode> SpeedUpHotkey { get; private set; }
+        public static ConfigEntry<KeyCode> SlowMoToggleHotkey { get; private set; }
+        public static ConfigEntry<KeyCode> CrisisJumpHotkey { get; private set; }
+        public static ConfigEntry<bool> IncludeQuarterSpeed { get; private set; }
+        public static ConfigEntry<float> TacticalSlowMoTarget { get; private set; }
+        public static ConfigEntry<bool> EnableAmbushAutoSlow { get; private set; }
+        public static ConfigEntry<bool> EnableCrisisAlerts { get; private set; }
+        public static ConfigEntry<bool> DefaultArtilleryFireAndDisplace { get; private set; }
+        public static ConfigEntry<bool> EnableEnemyThreatInspector { get; private set; }
+
+        // v2.4.0 Terrain-Smart Maneuver (Masked Move) & Safe Logistics Rotation (Resupply & Return)
+        public static ConfigEntry<KeyCode> MaskedMoveHotkey { get; private set; }
+        public static ConfigEntry<KeyCode> ResupplyReturnHotkey { get; private set; }
+        public static ConfigEntry<bool> AutoReturnAfterRefit { get; private set; }
+
+        // v2.5.0 Combined-Arms Synchronization (TOT Sync, Bounding Overwatch) & Acoustic Bearing Recon
+        public static ConfigEntry<bool> EnableAcousticBearingCones { get; private set; }
+        public static ConfigEntry<KeyCode> TotSyncArmHotkey { get; private set; }
+        public static ConfigEntry<bool> EnableTotSync { get; private set; }
 
         public static ConfigEntry<bool> DebugLogging { get; private set; }
 
@@ -286,16 +308,114 @@ namespace RegimentsTacticalOrders
                 false,
                 "If true, Friendly Blind Spots evaluates only your currently selected platoon(s) when you have a selection; if false, unions all friendly platoons on your side.");
 
+            SpeedDownHotkey = Config.Bind(
+                "Hotkeys",
+                "SpeedDownKey",
+                KeyCode.LeftBracket,
+                "Hotkey ([) to step tactical game speed down one notch (0.50x / 0.75x / 1.00x / 1.50x / 2.00x).");
+
+            SpeedUpHotkey = Config.Bind(
+                "Hotkeys",
+                "SpeedUpKey",
+                KeyCode.RightBracket,
+                "Hotkey (]) to step tactical game speed up one notch.");
+
+            SlowMoToggleHotkey = Config.Bind(
+                "Hotkeys",
+                "TacticalSlowMoToggleKey",
+                KeyCode.Backslash,
+                "1-key Tactical Slow-Mo Toggle (\\): toggles instantly between TacticalSlowMoTarget (0.50x) and normal speed (1.00x).");
+
+            CrisisJumpHotkey = Config.Bind(
+                "Hotkeys",
+                "JumpToLatestCrisisKey",
+                KeyCode.BackQuote,
+                "Hotkey (`) to center the tactical camera on the most recent off-screen crisis alert (Hold Shift to preserve selection).");
+
+            IncludeQuarterSpeed = Config.Bind(
+                "PacingAndAlerts",
+                "IncludeQuarterSpeed025x",
+                false,
+                "Include 0.25x ultra-slow speed at the bottom of the TimeScalePanel speed ladder (default ladder starts at 0.50x).");
+
+            TacticalSlowMoTarget = Config.Bind(
+                "PacingAndAlerts",
+                "TacticalSlowMoSpeed",
+                0.50f,
+                "Target slow-motion multiplier (0.50 or 0.75) used by the 1-key Tactical Slow-Mo Toggle (\\) and Ambush Auto-Slow.");
+
+            EnableAmbushAutoSlow = Config.Bind(
+                "PacingAndAlerts",
+                "EnableAmbushAutoSlow",
+                false,
+                "Opt-in: when playing at >= 1.0x, automatically drop to TacticalSlowMoSpeed for 6s if an off-screen friendly platoon suffers flank/ATGM penetration, unit loss, or panic (12s cooldown, respects manual Pause).");
+
+            EnableCrisisAlerts = Config.Bind(
+                "PacingAndAlerts",
+                "EnableCrisisAlertPills",
+                true,
+                "Show up to 3 clickable NATO Crisis Alert Pills on the upper-left HUD for off-screen flank/ATGM hits, unit loss, panic, critical ammo, and refit completion.");
+
+            DefaultArtilleryFireAndDisplace = Config.Bind(
+                "SmartOrders",
+                "DefaultArtilleryFireAndDisplace",
+                true,
+                "Default Fire & Displace (auto-scoot 250-320m after salvo completion) to ON for self-propelled artillery, MLRS, and mortar carriers (always defaults OFF for towed guns).");
+
+            EnableEnemyThreatInspector = Config.Bind(
+                "Recon",
+                "EnableSingleEnemyThreatInspector",
+                true,
+                "When clicking a spotted identified enemy platoon (or holding Alt while hovering an enemy), render its isolated 3D Gun / ATGM / AA weapon envelopes and range-delta matchup badge.");
+
+            MaskedMoveHotkey = Config.Bind(
+                "Hotkeys",
+                "MaskedMoveKey",
+                KeyCode.J,
+                "Hotkey (J) to enter Masked Move (Covered / Dead-Ground Route Plotter; Right-Clicking the Spot & Pull Back HUD button also activates it). Hold Alt at click for Attack-Move posture.");
+
+            ResupplyReturnHotkey = Config.Bind(
+                "Hotkeys",
+                "ResupplyAndReturnKey",
+                KeyCode.K,
+                "Hotkey (K) to save your frontline post, safely disengage to the nearest active on-map RefitZone, and pop a 1-click Return Pill when refitted (Right-Clicking the Retreat HUD button also triggers it).");
+
+            AutoReturnAfterRefit = Config.Bind(
+                "SmartOrders",
+                "AutoReturnToPostAfterRefit",
+                false,
+                "If false (Recommended), pops a clickable green Crisis Pill when refit completes so you confirm returning to your saved post; if true, automatically returns unless spotted enemies threaten the saved post.");
+
+            EnableAcousticBearingCones = Config.Bind(
+                "Recon",
+                "EnableAcousticBearingCones",
+                true,
+                "Render probable Counter-Battery CEP origin ellipses for unspotted on-map enemy artillery salvos and fixed-1600m incoming smoke/ATGM bearing wedges.");
+
+            TotSyncArmHotkey = Config.Bind(
+                "Hotkeys",
+                "TotSyncArmKey",
+                KeyCode.T,
+                "Hotkey (T) while plotting Attack-Move, Shoot & Scoot, or Masked Move to arm Time-on-Target synchronization with active friendly Smoke or HE/Air strikes (holding Alt while clicking near a strike ring also snaps to TOT).");
+
+            EnableTotSync = Config.Bind(
+                "SmartOrders",
+                "EnableTimeOnTargetSync",
+                true,
+                "Enable Time-on-Target (TOT) Smoke & Assault synchronization (WaitForTotCommand pre-hold synchronized to Smoke bloom or Lethal HE/Air salvo completion outside the Blast Safe Line).");
+
             DebugLogging = Config.Bind(
                 "Debug",
                 "EnableDebugLogging",
                 false,
                 "Log detailed state transitions and performance telemetry for tactical orders to BepInEx/LogOutput.log.");
 
+            TacticalEventBus.EnsureInitialized();
+
             _harmony = new Harmony(PluginGuid);
             _harmony.PatchAll();
 
-            Log.LogInfo($"{PluginName} v{PluginVersion} loaded! Hotkeys: Spot & Pull Back = {SpotPullBackHotkey.Value}, Shoot & Scoot = {ShootAndScootHotkey.Value}, Vision Overlay = {VisionOverlayHotkey.Value} (Shift+{VisionOverlayHotkey.Value} / {VisionOverlayOptionsHotkey.Value} = Options)");
+            Log.LogInfo($"{PluginName} v{PluginVersion} loaded! Hotkeys: Spot/Masked = {SpotPullBackHotkey.Value}/{MaskedMoveHotkey.Value}, Shoot&Scoot/ArtyDisplace/Bound = {ShootAndScootHotkey.Value} (Alt+{ShootAndScootHotkey.Value}), Resupply = {ResupplyReturnHotkey.Value}, TOT Sync = {TotSyncArmHotkey.Value}, Overlay = {VisionOverlayHotkey.Value}, Speed = {SpeedDownHotkey.Value}/{SpeedUpHotkey.Value}/{SlowMoToggleHotkey.Value}, Crisis = {CrisisJumpHotkey.Value}");
         }
 
         public static void SaveConfig()

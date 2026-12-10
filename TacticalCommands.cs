@@ -76,6 +76,8 @@ namespace RegimentsTacticalOrders
             {
                 cmd.NotifyShotFired(projectile);
             }
+
+            AcousticBearingTracker.OnProjectileSpawnedFastFilter(__instance, projectile);
         }
     }
 
