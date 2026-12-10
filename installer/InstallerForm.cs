@@ -26,6 +26,7 @@ namespace RegimentsTacticalOrders.Installer
         private static readonly Color ButtonSecondaryBg = Color.FromArgb(38, 46, 58);
 
         private readonly ModInstallerService _service;
+        private readonly GameLocationResult _initialDetected;
         private readonly TextBox _pathBox;
         private readonly Label _validationLabel;
         private readonly Label _statusDotLabel;
@@ -44,7 +45,9 @@ namespace RegimentsTacticalOrders.Installer
         private readonly Font _bodyFont;
         private readonly Font _boldButtonFont;
 
-        public InstallerForm(string initialDirOverride = null, ModInstallerService service = null)
+        public string CurrentValidationText => _validationLabel?.Text ?? string.Empty;
+
+        public InstallerForm(string initialDirOverride = null, ModInstallerService service = null, GameLocationResult initialLocation = null)
         {
             _service = service ?? new ModInstallerService();
 
@@ -266,9 +269,9 @@ namespace RegimentsTacticalOrders.Installer
             CancelButton = _closeButton;
 
             // Populate detected path on launch
-            GameLocationResult detected = GameLocator.AutoDetect(initialDirOverride);
-            if (!string.IsNullOrWhiteSpace(detected.RootPath))
-                _pathBox.Text = detected.RootPath;
+            _initialDetected = initialLocation ?? GameLocator.AutoDetect(initialDirOverride);
+            if (!string.IsNullOrWhiteSpace(_initialDetected.RootPath))
+                _pathBox.Text = _initialDetected.RootPath;
 
             RefreshStatusView(clearFeedback: true);
         }
@@ -439,7 +442,17 @@ namespace RegimentsTacticalOrders.Installer
 
         private void RefreshStatusView(bool clearFeedback)
         {
-            GameLocationResult validation = GameLocator.ValidateGameRoot(_pathBox.Text);
+            DetectionSource source = DetectionSource.ManualOrCli;
+            if (_initialDetected != null && !string.IsNullOrWhiteSpace(_initialDetected.RootPath))
+            {
+                string currentNorm = GameLocator.NormalizeCandidatePath(_pathBox.Text);
+                if (string.Equals(currentNorm, _initialDetected.RootPath, StringComparison.OrdinalIgnoreCase))
+                    source = _initialDetected.Source;
+            }
+
+            GameLocationResult validation = string.IsNullOrWhiteSpace(_pathBox.Text) && _initialDetected != null && !_initialDetected.IsValid
+                ? _initialDetected
+                : GameLocator.ValidateGameRoot(_pathBox.Text, source);
             if (!validation.IsValid)
             {
                 _validationLabel.ForeColor = string.IsNullOrWhiteSpace(_pathBox.Text) ? AccentAmber : Color.FromArgb(248, 81, 73);

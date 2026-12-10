@@ -104,6 +104,9 @@ namespace RegimentsTacticalOrders.Installer.Tests
                 ("Test_Uninstall_KeepsBepInExWhenNestedThirdPartyPluginOrPatcherExists", Test_Uninstall_KeepsBepInExWhenNestedThirdPartyPluginOrPatcherExists),
                 ("Test_InstallAndUninstall_RefusesWhenGameIsRunning", Test_InstallAndUninstall_RefusesWhenGameIsRunning),
                 ("Test_CliArgs_FormatsQuotedPathsWithTrailingBackslashAndDistinguishesGuiDirPreloadFromHeadless", Test_CliArgs_FormatsQuotedPathsWithTrailingBackslashAndDistinguishesGuiDirPreloadFromHeadless),
+                ("Test_InstallAndFullUninstall_RemovesRealBepInExGitChangelogFormat", Test_InstallAndFullUninstall_RemovesRealBepInExGitChangelogFormat),
+                ("Test_InstallOrUpdate_OverwritesReadOnlyExistingPluginDll", Test_InstallOrUpdate_OverwritesReadOnlyExistingPluginDll),
+                ("Test_InstallerForm_PreservesAutoDetectedSourceLabel", Test_InstallerForm_PreservesAutoDetectedSourceLabel),
             };
 
             int passed = 0;
@@ -228,8 +231,10 @@ namespace RegimentsTacticalOrders.Installer.Tests
             }
         }
 
-        internal static byte[] BuildSyntheticPayloadZipBytes()
+        internal static byte[] BuildSyntheticPayloadZipBytes(string changelogContent = null)
         {
+            string actualChangelog = changelogContent ??
+                "10 commits since v5.4.23.5\r\n\r\nChangelog (excluding merges):\r\n* (a37e8a3) [Arrowmaster] Upgrade UnityDoorstop to version 4.6.0 (#1419)\r\n* (d700bda) [Arrowmaster] Fix building from BepInEx:master GH workflows (#1398)\r\n";
             using (var ms = new MemoryStream())
             {
                 using (var archive = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
@@ -237,7 +242,7 @@ namespace RegimentsTacticalOrders.Installer.Tests
                     AddTextEntry(archive, ".doorstop_version", "4.4.0");
                     AddTextEntry(archive, "doorstop_config.ini", "[General]\nenabled=true\ntarget_assembly=BepInEx\\core\\BepInEx.Preloader.dll\n");
                     AddTextEntry(archive, "winhttp.dll", "MZ-FAKE-WINHTTP");
-                    AddTextEntry(archive, "changelog.txt", "BepInEx 5.4.23.6 changelog\n- Fixed doorstop");
+                    AddTextEntry(archive, "changelog.txt", actualChangelog);
                     AddTextEntry(archive, "BepInEx/core/BepInEx.dll", "MZ-FAKE-BEPINEX-CORE");
                     AddTextEntry(archive, "BepInEx/core/0Harmony.dll", "MZ-FAKE-HARMONY");
                     AddTextEntry(archive, "BepInEx/plugins/RegimentsTacticalOrders.dll", "MZ-FAKE-RTO-DLL");
@@ -497,6 +502,68 @@ namespace RegimentsTacticalOrders.Installer.Tests
                 Assert.Equal(0, uninstallCode);
                 Assert.False(File.Exists(modCfg));
                 Assert.False(Directory.Exists(Path.Combine(gameRoot, "BepInEx")));
+            }
+        }
+
+        private static void Test_InstallAndFullUninstall_RemovesRealBepInExGitChangelogFormat()
+        {
+            using (var tmp = new TempDirectory())
+            {
+                string gameRoot = CreateFakeRegimentsRoot(tmp.Path);
+                ModInstallerService svc = CreateTestService();
+
+                Assert.True(svc.InstallOrUpdate(gameRoot).Success);
+                Assert.True(File.Exists(Path.Combine(gameRoot, "changelog.txt")));
+
+                OperationResult un = svc.Uninstall(gameRoot, removeModConfig: true);
+                Assert.True(un.Success, un.Message);
+                Assert.False(File.Exists(Path.Combine(gameRoot, "changelog.txt")), "Real BepInEx git changelog.txt must be deleted on clean uninstall.");
+            }
+        }
+
+        private static void Test_InstallOrUpdate_OverwritesReadOnlyExistingPluginDll()
+        {
+            using (var tmp = new TempDirectory())
+            {
+                string gameRoot = CreateFakeRegimentsRoot(tmp.Path);
+                string pluginDir = Path.Combine(gameRoot, "BepInEx", "plugins");
+                Directory.CreateDirectory(pluginDir);
+
+                string existingDll = Path.Combine(pluginDir, "RegimentsTacticalOrders.dll");
+                string existingWinHttp = Path.Combine(gameRoot, "winhttp.dll");
+                File.WriteAllText(existingDll, "OLD-READONLY-DLL");
+                File.WriteAllText(existingWinHttp, "OLD-READONLY-WINHTTP");
+                File.SetAttributes(existingDll, FileAttributes.ReadOnly);
+                File.SetAttributes(existingWinHttp, FileAttributes.ReadOnly);
+
+                try
+                {
+                    ModInstallerService svc = CreateTestService();
+                    OperationResult res = svc.InstallOrUpdate(gameRoot);
+                    Assert.True(res.Success, "Expected read-only files to be overwritten cleanly, got: " + res.Message);
+                    Assert.False(res.RequiresElevation, "Read-only file attribute must not trigger false UAC elevation prompt.");
+                    Assert.Equal("MZ-FAKE-RTO-DLL", File.ReadAllText(existingDll));
+                }
+                finally
+                {
+                    if (File.Exists(existingDll)) File.SetAttributes(existingDll, FileAttributes.Normal);
+                    if (File.Exists(existingWinHttp)) File.SetAttributes(existingWinHttp, FileAttributes.Normal);
+                }
+            }
+        }
+
+        private static void Test_InstallerForm_PreservesAutoDetectedSourceLabel()
+        {
+            using (var tmp = new TempDirectory())
+            {
+                string gameRoot = CreateFakeRegimentsRoot(tmp.Path);
+                ModInstallerService svc = CreateTestService();
+                var steamDetected = GameLocator.ValidateGameRoot(gameRoot, DetectionSource.SteamLibrary);
+
+                using (var form = new InstallerForm(initialLocation: steamDetected, service: svc))
+                {
+                    Assert.Contains("(Steam)", form.CurrentValidationText);
+                }
             }
         }
     }

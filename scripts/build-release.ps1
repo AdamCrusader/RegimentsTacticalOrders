@@ -257,23 +257,23 @@ try {
         $PluginOnlyHash = (Get-FileHash -Path $PluginOnlyZip -Algorithm SHA256).Hash.ToLowerInvariant()
 
         $ReleaseNotesPath = Join-Path $ReleaseDir "release_notes_v${Version}.md"
-        $ReleaseNotes = @"
-## Regiments Tactical Orders & NATO Vision Overlay `v$Version`
+        $ReleaseNotesTemplate = @'
+## Regiments Tactical Orders & NATO Vision Overlay `v__VERSION__`
 
 ### Pick How You Want to Install (No Mod Manager or Separate BepInEx Download Needed!)
 
 1. **Option A — 1-Click Windows Installer & Uninstaller *(Easiest)***
-   - Download **`RegimentsTacticalOrders_v${Version}_Setup.exe`** and run it.
+   - Download **`RegimentsTacticalOrders_v__VERSION___Setup.exe`** and run it.
    - *(If Windows SmartScreen appears on the unsigned open-source `.exe`, click **More info -> Run anyway**—or use Option B's `.zip` below!)*
    - Setup auto-detects your Steam or GOG *Regiments* folder across all drives and sets up everything in one click. Run it again anytime to **Update** or **Uninstall** cleanly.
 
 2. **Option B — Single All-in-One `.zip` *(No `.exe` / Manual / Steam Deck)***
-   - Download **`RegimentsTacticalOrders_v${Version}_AllInOne.zip`** and extract its contents directly into your `Regiments` game folder (the folder containing `Regiments.exe`).
+   - Download **`RegimentsTacticalOrders_v__VERSION___AllInOne.zip`** and extract its contents directly into your `Regiments` game folder (the folder containing `Regiments.exe`).
    - `BepInEx 5.4.23.6 (x64)` is already bundled inside—just launch **Regiments** and play!
    - **Steam Deck / Linux Proton:** Add `WINEDLLOVERRIDES="winhttp=n,b" %command%` to *Regiments -> Properties -> Launch Options*.
 
 3. **Existing BepInEx Users (Update Only):**
-   - Download **`RegimentsTacticalOrders_v${Version}_PluginOnly.zip`** and extract into `Regiments\`.
+   - Download **`RegimentsTacticalOrders_v__VERSION___PluginOnly.zip`** and extract into `Regiments\`.
 
 ---
 
@@ -290,10 +290,15 @@ try {
 ### SHA-256 Checksums
 | File | SHA-256 |
 |---|---|
-| `RegimentsTacticalOrders_v${Version}_Setup.exe` | ``$SetupHash`` |
-| `RegimentsTacticalOrders_v${Version}_AllInOne.zip` | ``$AllInOneHash`` |
-| `RegimentsTacticalOrders_v${Version}_PluginOnly.zip` | ``$PluginOnlyHash`` |
-"@
+| `RegimentsTacticalOrders_v__VERSION___Setup.exe` | `__SETUP_HASH__` |
+| `RegimentsTacticalOrders_v__VERSION___AllInOne.zip` | `__ALLINONE_HASH__` |
+| `RegimentsTacticalOrders_v__VERSION___PluginOnly.zip` | `__PLUGINONLY_HASH__` |
+'@
+        $ReleaseNotes = $ReleaseNotesTemplate.
+            Replace('__VERSION__', $Version).
+            Replace('__SETUP_HASH__', $SetupHash).
+            Replace('__ALLINONE_HASH__', $AllInOneHash).
+            Replace('__PLUGINONLY_HASH__', $PluginOnlyHash)
         [System.IO.File]::WriteAllText($ReleaseNotesPath, $ReleaseNotes, (New-Object System.Text.UTF8Encoding($false)))
 
         # 8. End-to-End Binary Smoke Verification
@@ -353,8 +358,16 @@ try {
         if ($reinstallRun.ExitCode -ne 0) { throw "Smoke test reinstall failed: $($reinstallRun.Output)" }
         $cleanUninstallRun = Invoke-SetupCli -ExePath $SetupExe -Arguments "--uninstall --remove-config --dir `"$SmokeDir`""
         if ($cleanUninstallRun.ExitCode -ne 0) { throw "Smoke test clean --uninstall failed: $($cleanUninstallRun.Output)" }
-        if ((Test-Path (Join-Path $SmokeDir "winhttp.dll")) -or (Test-Path (Join-Path $SmokeDir "BepInEx"))) {
-            throw "Clean uninstall left BepInEx or winhttp.dll behind."
+        foreach ($leftover in @("winhttp.dll", "doorstop_config.ini", ".doorstop_version", "changelog.txt", "BepInEx")) {
+            if (Test-Path (Join-Path $SmokeDir $leftover)) {
+                throw "Clean uninstall left '$leftover' behind in mock game root."
+            }
+        }
+
+        # Verify release notes markdown has no escaped control characters (e.g. 0x0B vertical tab) and preserves backticks
+        $rnText = [System.IO.File]::ReadAllText($ReleaseNotesPath)
+        if ($rnText.IndexOf([char]0x0B) -ge 0 -or $rnText -notmatch "``v$([regex]::Escape($Version))``") {
+            throw "Release notes markdown formatting validation failed in $ReleaseNotesPath"
         }
 
         # Verify POSIX forward slashes and required entries in AllInOne.zip

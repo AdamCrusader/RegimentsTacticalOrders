@@ -99,8 +99,19 @@ namespace RegimentsTacticalOrders.Installer
 
         public bool ProbeWriteAccess(string gameRoot)
         {
+            return ProbeWriteAccessDetailed(gameRoot, out _, out _);
+        }
+
+        private static bool ProbeWriteAccessDetailed(string gameRoot, out bool requiresElevation, out string errorMessage)
+        {
+            requiresElevation = false;
+            errorMessage = null;
+
             if (string.IsNullOrWhiteSpace(gameRoot) || !Directory.Exists(gameRoot))
+            {
+                errorMessage = "Target game directory does not exist.";
                 return false;
+            }
 
             string probeFile = Path.Combine(gameRoot, ".rto_write_test_" + Guid.NewGuid().ToString("N") + ".tmp");
             try
@@ -111,10 +122,19 @@ namespace RegimentsTacticalOrders.Installer
             }
             catch (UnauthorizedAccessException)
             {
+                requiresElevation = true;
+                errorMessage = "Administrator permission is required to write to this folder.";
                 return false;
             }
-            catch
+            catch (System.Security.SecurityException)
             {
+                requiresElevation = true;
+                errorMessage = "Administrator permission is required to write to this folder.";
+                return false;
+            }
+            catch (Exception ex)
+            {
+                errorMessage = $"Cannot write to target folder: {ex.Message}";
                 return false;
             }
         }
@@ -134,11 +154,9 @@ namespace RegimentsTacticalOrders.Installer
                     gameIsRunning: true);
             }
 
-            if (!ProbeWriteAccess(root))
+            if (!ProbeWriteAccessDetailed(root, out bool installNeedsAdmin, out string installWriteErr))
             {
-                return OperationResult.Fail(
-                    "Administrator permission is required to write to this folder.",
-                    requiresElevation: true);
+                return OperationResult.Fail(installWriteErr, requiresElevation: installNeedsAdmin);
             }
 
             try
@@ -206,11 +224,9 @@ namespace RegimentsTacticalOrders.Installer
                     gameIsRunning: true);
             }
 
-            if (!ProbeWriteAccess(root))
+            if (!ProbeWriteAccessDetailed(root, out bool uninstallNeedsAdmin, out string uninstallWriteErr))
             {
-                return OperationResult.Fail(
-                    "Administrator permission is required to modify files in this folder.",
-                    requiresElevation: true);
+                return OperationResult.Fail(uninstallWriteErr, requiresElevation: uninstallNeedsAdmin);
             }
 
             try
@@ -305,6 +321,9 @@ namespace RegimentsTacticalOrders.Installer
                 if (!string.IsNullOrEmpty(parentDir))
                     Directory.CreateDirectory(parentDir);
 
+                if (File.Exists(destPath))
+                    File.SetAttributes(destPath, FileAttributes.Normal);
+
                 using (Stream src = entry.Open())
                 using (FileStream dst = new FileStream(destPath, FileMode.Create, FileAccess.Write, FileShare.None))
                 {
@@ -360,11 +379,25 @@ namespace RegimentsTacticalOrders.Installer
                 if (!File.Exists(filePath))
                     return false;
 
-                using (var reader = new StreamReader(filePath))
+                string text = File.ReadAllText(filePath);
+                if (string.IsNullOrWhiteSpace(text))
+                    return false;
+
+                string trimmed = text.TrimStart();
+                if (trimmed.StartsWith("BepInEx", StringComparison.OrdinalIgnoreCase))
+                    return true;
+
+                // Official BepInEx v5 git release changelog format:
+                // "<N> commits since v5.x.y...\n\nChangelog (excluding merges):\n* (...) ... BepInEx / UnityDoorstop / HarmonyX ..."
+                if (trimmed.IndexOf("Changelog (excluding merges):", StringComparison.OrdinalIgnoreCase) >= 0
+                    && (trimmed.IndexOf("BepInEx", StringComparison.OrdinalIgnoreCase) >= 0
+                        || trimmed.IndexOf("UnityDoorstop", StringComparison.OrdinalIgnoreCase) >= 0
+                        || trimmed.IndexOf("HarmonyX", StringComparison.OrdinalIgnoreCase) >= 0))
                 {
-                    string firstLine = reader.ReadLine();
-                    return firstLine != null && firstLine.TrimStart().StartsWith("BepInEx", StringComparison.OrdinalIgnoreCase);
+                    return true;
                 }
+
+                return false;
             }
             catch
             {
