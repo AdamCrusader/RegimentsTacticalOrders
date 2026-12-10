@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using System.Runtime.InteropServices;
 using System.Text;
 using RegimentsTacticalOrders.Installer;
 
@@ -102,6 +103,7 @@ namespace RegimentsTacticalOrders.Installer.Tests
                 ("Test_InstallAndUninstall_PreservesUserConfigsAndNonBepInExChangelog", Test_InstallAndUninstall_PreservesUserConfigsAndNonBepInExChangelog),
                 ("Test_Uninstall_KeepsBepInExWhenNestedThirdPartyPluginOrPatcherExists", Test_Uninstall_KeepsBepInExWhenNestedThirdPartyPluginOrPatcherExists),
                 ("Test_InstallAndUninstall_RefusesWhenGameIsRunning", Test_InstallAndUninstall_RefusesWhenGameIsRunning),
+                ("Test_CliArgs_FormatsQuotedPathsWithTrailingBackslashAndDistinguishesGuiDirPreloadFromHeadless", Test_CliArgs_FormatsQuotedPathsWithTrailingBackslashAndDistinguishesGuiDirPreloadFromHeadless),
             };
 
             int passed = 0;
@@ -402,6 +404,99 @@ namespace RegimentsTacticalOrders.Installer.Tests
                 Assert.False(uninstallRes.Success);
                 Assert.True(uninstallRes.GameIsRunning);
                 Assert.True(File.Exists(Path.Combine(gameRoot, "BepInEx", "plugins", "RegimentsTacticalOrders.dll")));
+            }
+        }
+
+        [DllImport("shell32.dll", SetLastError = true)]
+        private static extern IntPtr CommandLineToArgvW([MarshalAs(UnmanagedType.LPWStr)] string lpCmdLine, out int pNumArgs);
+
+        [DllImport("kernel32.dll")]
+        private static extern IntPtr LocalFree(IntPtr hMem);
+
+        private static string[] SplitWindowsCommandLineArgs(string argsOnly)
+        {
+            string fullCmd = "\"C:\\Setup.exe\" " + argsOnly;
+            IntPtr ptr = CommandLineToArgvW(fullCmd, out int count);
+            if (ptr == IntPtr.Zero)
+                throw new InvalidOperationException("CommandLineToArgvW failed.");
+
+            try
+            {
+                var result = new string[count - 1];
+                for (int i = 1; i < count; i++)
+                {
+                    IntPtr argPtr = Marshal.ReadIntPtr(ptr, i * IntPtr.Size);
+                    result[i - 1] = Marshal.PtrToStringUni(argPtr);
+                }
+                return result;
+            }
+            finally
+            {
+                LocalFree(ptr);
+            }
+        }
+
+        private static void Test_CliArgs_FormatsQuotedPathsWithTrailingBackslashAndDistinguishesGuiDirPreloadFromHeadless()
+        {
+            string trickyPath = @"C:\Program Files (x86)\GOG Galaxy\Games\Regiments\";
+            string formatted = CliRunner.FormatElevatedArguments(trickyPath);
+            Assert.Equal("--dir \"C:\\Program Files (x86)\\GOG Galaxy\\Games\\Regiments\"", formatted);
+
+            // Round-trip through real Win32 CommandLineToArgvW
+            string[] win32Args = SplitWindowsCommandLineArgs(formatted);
+            ParsedArgs preloadParsed = CliRunner.ParseArgs(win32Args);
+            Assert.Equal(CliAction.LaunchGui, preloadParsed.Action);
+            Assert.Equal(@"C:\Program Files (x86)\GOG Galaxy\Games\Regiments", preloadParsed.TargetDir);
+
+            // Elevated pending install + remove-config round-trip
+            string elevatedUninstall = CliRunner.FormatElevatedArguments(trickyPath, CliAction.Uninstall, removeConfig: true);
+            ParsedArgs elevatedParsed = CliRunner.ParseArgs(SplitWindowsCommandLineArgs(elevatedUninstall));
+            Assert.Equal(CliAction.Uninstall, elevatedParsed.Action);
+            Assert.True(elevatedParsed.RemoveConfig);
+            Assert.Equal(@"C:\Program Files (x86)\GOG Galaxy\Games\Regiments", elevatedParsed.TargetDir);
+
+            // Headless install -> status -> uninstall round-trip + invalid dir exit code 2
+            using (var tmp = new TempDirectory())
+            {
+                string gameRoot = CreateFakeRegimentsRoot(tmp.Path);
+                ModInstallerService svc = CreateTestService();
+
+                var outWriter = new StringWriter();
+                var errWriter = new StringWriter();
+
+                int badCode = CliRunner.ExecuteHeadless(
+                    CliRunner.ParseArgs(new[] { "--install", "--dir", Path.Combine(tmp.Path, "NotAGame") }),
+                    svc,
+                    outWriter,
+                    errWriter);
+                Assert.Equal(2, badCode);
+
+                int installCode = CliRunner.ExecuteHeadless(
+                    CliRunner.ParseArgs(new[] { "--install", "--dir", gameRoot }),
+                    svc,
+                    outWriter,
+                    errWriter);
+                Assert.Equal(0, installCode);
+                Assert.True(File.Exists(Path.Combine(gameRoot, "BepInEx", "plugins", "RegimentsTacticalOrders.dll")));
+
+                string modCfg = Path.Combine(gameRoot, "BepInEx", "config", "com.regiments.tacticalorders.cfg");
+                Directory.CreateDirectory(Path.GetDirectoryName(modCfg));
+                File.WriteAllText(modCfg, "cfg=1");
+
+                // Verify GUI form constructs cleanly without throwing
+                using (var form = new InstallerForm(gameRoot, svc))
+                {
+                    Assert.Contains("Regiments Tactical Orders", form.Text);
+                }
+
+                int uninstallCode = CliRunner.ExecuteHeadless(
+                    CliRunner.ParseArgs(new[] { "--uninstall", "--remove-config", "--dir", gameRoot }),
+                    svc,
+                    outWriter,
+                    errWriter);
+                Assert.Equal(0, uninstallCode);
+                Assert.False(File.Exists(modCfg));
+                Assert.False(Directory.Exists(Path.Combine(gameRoot, "BepInEx")));
             }
         }
     }
