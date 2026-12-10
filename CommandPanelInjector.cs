@@ -38,19 +38,22 @@ namespace RegimentsTacticalOrders
         protected override void Update()
         {
             if (hotkeyCode != 0
+                && TacticalEventBus.IsTacticalGameplayInputAllowed()
                 && !TacticalEventBus.IsAnyModifierHeld()
                 && Input.GetKeyDown(hotkeyCode)
                 && IsValid())
             {
                 button.onClick.Invoke();
             }
+
+            bool inCtx = IsInContext();
             if (contextIcon != null)
             {
-                contextIcon.enabled = IsVisible() && IsInContext();
+                contextIcon.enabled = IsVisible() && inCtx;
             }
             if (icon != null && icon.enabled)
             {
-                if (IsInContext())
+                if (inCtx)
                     icon.color = ActiveWhiteColor;
                 else if (_isHovered && button != null && button.interactable)
                     icon.color = HoverGoldColor;
@@ -94,10 +97,10 @@ namespace RegimentsTacticalOrders
 
         protected override bool IsInContext()
         {
-            var ua = SpotAndPullBackUserAction.instance;
+            var ua = SpotAndPullBackUserAction.PeekInstance;
             if (ua != null && ua.hasContext)
                 return true;
-            var mm = MaskedMoveUserAction.instance;
+            var mm = MaskedMoveUserAction.PeekInstance;
             return mm != null && mm.hasContext;
         }
     }
@@ -194,11 +197,11 @@ namespace RegimentsTacticalOrders
             if (FireAndDisplaceManager.IsCurrentSelectionPureIndirectArtillery())
                 return FireAndDisplaceManager.IsAnySelectedBatteryEnabled();
 
-            var ua = ShootAndScootUserAction.instance;
+            var ua = ShootAndScootUserAction.PeekInstance;
             if (ua != null && ua.hasContext)
                 return true;
 
-            var bo = BoundingOverwatchUserAction.instance;
+            var bo = BoundingOverwatchUserAction.PeekInstance;
             return bo != null && bo.hasContext;
         }
     }
@@ -560,6 +563,9 @@ namespace RegimentsTacticalOrders
 
         private RectTransform _self;
         private Canvas _rootCanvas;
+        private GridLayoutGroup _cachedAttackGrid;
+        private GridLayoutGroup _cachedStopGrid;
+        private readonly List<Button> _reusableButtons = new List<Button>(64);
         private float _recheckTimer;
         private int _settledFrames;
         private static readonly Vector3[] WorldCornersBuf = new Vector3[4];
@@ -589,7 +595,7 @@ namespace RegimentsTacticalOrders
             if (_settledFrames > 10)
             {
                 _recheckTimer += Time.unscaledDeltaTime;
-                if (_recheckTimer < 0.75f)
+                if (_recheckTimer < 2.0f)
                     return;
                 _recheckTimer = 0f;
             }
@@ -597,16 +603,16 @@ namespace RegimentsTacticalOrders
             if (stopParent.rect.width < 5f || attackParent.rect.width < 5f)
                 return;
 
-            var attackGrid = attackParent.GetComponent<GridLayoutGroup>();
-            var stopGrid = stopParent.GetComponent<GridLayoutGroup>();
+            if ((object)_cachedAttackGrid == null) _cachedAttackGrid = attackParent.GetComponent<GridLayoutGroup>();
+            if ((object)_cachedStopGrid == null) _cachedStopGrid = stopParent.GetComponent<GridLayoutGroup>();
 
-            Vector2 cellSize = (attackGrid != null)
-                ? attackGrid.cellSize
+            Vector2 cellSize = ((object)_cachedAttackGrid != null)
+                ? _cachedAttackGrid.cellSize
                 : (sampleButton != null && sampleButton.rect.width > 5f ? sampleButton.rect.size : new Vector2(64f, 64f));
 
-            Vector2 spacing = (attackGrid != null)
-                ? attackGrid.spacing
-                : (stopGrid != null ? stopGrid.spacing : new Vector2(3f, 3f));
+            Vector2 spacing = ((object)_cachedAttackGrid != null)
+                ? _cachedAttackGrid.spacing
+                : ((object)_cachedStopGrid != null ? _cachedStopGrid.spacing : new Vector2(3f, 3f));
 
             if (modGrid != null)
             {
@@ -614,8 +620,6 @@ namespace RegimentsTacticalOrders
                 modGrid.spacing = spacing;
             }
 
-            // Compute exact RectTransform corners of stopParent and attackParent in root's local space
-            // (using GetWorldCorners avoids any child glow/highlight overhang skewing the bounds)
             Transform root = _self.parent;
             GetLocalRectInRoot(root, stopParent, out Vector2 stopMin, out Vector2 stopMax);
             GetLocalRectInRoot(root, attackParent, out Vector2 attackMin, out Vector2 attackMax);
@@ -630,30 +634,30 @@ namespace RegimentsTacticalOrders
             float targetHeight = attackHeight > 10f ? attackHeight : stopHeight;
             float anchorLeftX = stopMin.x;
 
-            // In Skirmish mode, a "New TF" reinforcement button sits immediately left of the Stop column.
-            // Detect any active sibling/HUD buttons occupying that slot and place our 1x3 column cleanly to their left!
-            if (_rootCanvas == null)
+            if ((object)_rootCanvas == null)
             {
                 var c = _self.GetComponentInParent<Canvas>();
-                if (c != null) _rootCanvas = c.rootCanvas;
+                if ((object)c != null) _rootCanvas = c.rootCanvas;
             }
-            if (_rootCanvas != null)
+            if ((object)_rootCanvas != null)
             {
                 float scanLeftLimit = stopMin.x - (targetWidth + gapX) * 2.4f;
-                var allButtons = _rootCanvas.GetComponentsInChildren<Button>(false);
+                _reusableButtons.Clear();
+                _rootCanvas.GetComponentsInChildren(false, _reusableButtons);
                 for (int pass = 0; pass < 2; pass++)
                 {
-                    for (int i = 0; i < allButtons.Length; i++)
+                    bool shiftedThisPass = false;
+                    for (int i = 0; i < _reusableButtons.Count; i++)
                     {
-                        Button b = allButtons[i];
-                        if (b == null || !b.gameObject.activeInHierarchy)
+                        Button b = _reusableButtons[i];
+                        if ((object)b == null || !b.gameObject.activeInHierarchy)
                             continue;
                         Transform bt = b.transform;
                         if (bt.IsChildOf(_self) || bt.IsChildOf(stopParent) || bt.IsChildOf(attackParent))
                             continue;
 
                         RectTransform brt = bt as RectTransform;
-                        if (brt == null || brt.rect.width < 10f || brt.rect.height < 10f)
+                        if ((object)brt == null || brt.rect.width < 10f || brt.rect.height < 10f)
                             continue;
 
                         GetLocalRectInRoot(root, brt, out Vector2 bMin, out Vector2 bMax);
@@ -661,13 +665,17 @@ namespace RegimentsTacticalOrders
                         if (!overlapsY)
                             continue;
 
-                        // Check if this HUD button overlaps our candidate column slot [anchorLeftX - gapX - targetWidth .. anchorLeftX]
                         if (bMax.x > (anchorLeftX - gapX - targetWidth + 4f) && bMin.x < (anchorLeftX + 4f) && bMin.x > scanLeftLimit)
                         {
                             if (bMin.x < anchorLeftX)
+                            {
                                 anchorLeftX = bMin.x;
+                                shiftedThisPass = true;
+                            }
                         }
                     }
+                    if (!shiftedThisPass)
+                        break;
                 }
             }
 
@@ -678,9 +686,10 @@ namespace RegimentsTacticalOrders
             Vector3 desiredPos = new Vector3(targetMinX, targetMinY, stopParent.localPosition.z);
             Vector2 desiredSize = new Vector2(targetWidth, targetHeight);
 
-            if (_settledFrames <= 10
-                || (_self.localPosition - desiredPos).sqrMagnitude > 0.25f
-                || (_self.sizeDelta - desiredSize).sqrMagnitude > 0.25f)
+            bool posOrSizeDirty = (_self.localPosition - desiredPos).sqrMagnitude > 0.25f
+                               || (_self.sizeDelta - desiredSize).sqrMagnitude > 0.25f;
+
+            if (_settledFrames == 0 || posOrSizeDirty)
             {
                 _self.anchorMin = new Vector2(0.5f, 0.5f);
                 _self.anchorMax = new Vector2(0.5f, 0.5f);

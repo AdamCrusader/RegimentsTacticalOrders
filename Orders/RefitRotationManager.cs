@@ -75,6 +75,7 @@ namespace RegimentsTacticalOrders
 
         private LineRenderer _savedPostRing;
         private Material _ringMat;
+        private Vector3 _lastRingWorldPos = new Vector3(-99999f, -99999f, -99999f);
         private static readonly Vector3[] RingPtsScratch = new Vector3[32];
 
         public static RefitRotationManager EnsureInstance()
@@ -92,6 +93,7 @@ namespace RegimentsTacticalOrders
         {
             _instance = this;
             TacticalEventBus.EnsureInitialized();
+            TacticalEventBus.PlayerCommandReceived += OnPlayerCommandReceived;
             TacticalEventBus.PlayerCommandsCleared += OnPlayerCommandsCleared;
             TacticalEventBus.PlatoonRemoved += OnPlatoonRemoved;
             TacticalEventBus.BattleSceneUnloading += OnBattleSceneUnloading;
@@ -117,6 +119,7 @@ namespace RegimentsTacticalOrders
         private void OnDestroy()
         {
             if (_instance == this) _instance = null;
+            TacticalEventBus.PlayerCommandReceived -= OnPlayerCommandReceived;
             TacticalEventBus.PlayerCommandsCleared -= OnPlayerCommandsCleared;
             TacticalEventBus.PlatoonRemoved -= OnPlatoonRemoved;
             TacticalEventBus.BattleSceneUnloading -= OnBattleSceneUnloading;
@@ -131,6 +134,7 @@ namespace RegimentsTacticalOrders
             _telemetry.Clear();
             _hudToastMessage = "";
             _hudToastUntil = -1f;
+            _lastRingWorldPos = new Vector3(-99999f, -99999f, -99999f);
             if (_savedPostRing != null) _savedPostRing.enabled = false;
         }
 
@@ -143,6 +147,20 @@ namespace RegimentsTacticalOrders
         }
 
         private bool _suppressClearCallback;
+
+        private void OnPlayerCommandReceived(PlatoonCore plt, Command cmd)
+        {
+            if (_suppressClearCallback || (object)plt == null)
+                return;
+
+            // Cancel Refit & Return even on Shift-queued (additive = true) manual player overrides so 1 Hz tracker NEVER hijacks the platoon!
+            int id = plt.cachedInstanceID;
+            if (_records.Remove(id))
+            {
+                ClearTelemetry(plt, id);
+                Plugin.DebugLog($"[{plt.callsign}] Manual/Shift command received -> cancelled Refit & Return session.");
+            }
+        }
 
         private void OnPlayerCommandsCleared(PlatoonCore plt)
         {
@@ -353,8 +371,11 @@ namespace RegimentsTacticalOrders
                 plt.ai.commandStream.ClearStream();
                 plt.events.OnCommandsCleared();
 
-                // Step A: If currently in combat or within spotted enemy direct-fire LOS, reverse 180m first so frontal armor faces threat!
-                if (!isMidTransitRepath && !plt.parameters.isHelicopter && !plt.parameters.isInfOnly)
+                Vector3 disengageOrigin = plt.cachedPosition;
+
+                // Step A: If currently in combat or within spotted enemy direct-fire LOS, reverse 175m first so frontal armor faces threat!
+                // (Skip Step A for towed guns so MoveCommand.OnFinishExecution doesn't unpack/re-pack them twice under fire!)
+                if (!isMidTransitRepath && !plt.parameters.isHelicopter && !plt.parameters.isInfOnly && !plt.parameters.isTowed)
                 {
                     var spotted = TacticalMath.GetSpottedEnemies(plt);
                     if (spotted.Count > 0 || plt.status.IsUnderFire)
@@ -390,14 +411,12 @@ namespace RegimentsTacticalOrders
                                 doMounted = false
                             };
                             plt.ai.AddCommand(new MoveCommand(revPt, revMcp));
+                            disengageOrigin = revPt;
                         }
                     }
                 }
 
-                // Step B: Threat-avoiding skirt if straight chord crosses spotted enemy kill-zone, then road-aware mounted transit!
-                // Note on MoveCommand.OnFinishExecution (decompiled/MoveCommand.cs:66): doMounted=true reverts back to Special on finish,
-                // so if dismounted mech infantry need to transit mounted and stay mounted at supply, we switch mode to Standard once explicitly!
-                // Step B: Auto-mount dismounted mechanized infantry for long supply transit via ChangeModeCommand(Standard)!
+                // Step B: Auto-mount dismounted mechanized infantry / pack towed guns for long supply transit via ChangeModeCommand(Standard)!
                 if (plt.parameters.hasInfantry && !plt.parameters.isInfOnly && plt.mode != null
                     && (plt.mode.currentMode == ePltMode.Special || plt.mode.targetMode == ePltMode.Special))
                 {
@@ -411,7 +430,7 @@ namespace RegimentsTacticalOrders
                     }
                 }
 
-                MaskedRouteResult skirt = TacticalPathfinder.ComputeMaskedRouteOnMainThread(plt, plt.cachedPosition, zoneCenter, forceFreshThreatIfStale: false);
+                MaskedRouteResult skirt = TacticalPathfinder.ComputeMaskedRouteOnMainThread(plt, disengageOrigin, zoneCenter, forceFreshThreatIfStale: false);
                 if (skirt.valid && skirt.waypoints != null && skirt.waypoints.Count > 1)
                 {
                     for (int w = 0; w < skirt.waypoints.Count - 1; w++)
@@ -524,16 +543,20 @@ namespace RegimentsTacticalOrders
             if (!GameQueries.isInScene)
                 return;
 
-            // K hotkey check in normal state
-            if (InputStateController.active != null
-                && InputStateController.active.isNormal
-                && !InputStateController.active.isInputDisabled
-                && !TacticalEventBus.IsAnyModifierHeld())
+            // K hotkey check in normal tactical gameplay state (reject Shift+K so we never accidentally wipe a player's Shift-queue!)
+            if (TacticalEventBus.IsTacticalGameplayInputAllowed() && !TacticalEventBus.IsAnyModifierHeld())
             {
                 KeyCode key = Plugin.ResupplyReturnHotkey != null ? Plugin.ResupplyReturnHotkey.Value : KeyCode.K;
                 if (key != KeyCode.None && Input.GetKeyDown(key))
                 {
-                    TriggerForCurrentSelection(bypassTrenchConfirm: false);
+                    if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift))
+                    {
+                        ShowToast($"<color=#F2B84B><b>ℹ Resupply & Return [{key}] saves your live post — release Shift and press [{key}] directly.</b></color>", 3.2f);
+                    }
+                    else
+                    {
+                        TriggerForCurrentSelection(bypassTrenchConfirm: false);
+                    }
                 }
             }
 
@@ -598,7 +621,11 @@ namespace RegimentsTacticalOrders
                         }
 
                         float movedSq = (rec.targetZone.core.position._XZ() - rec.lastTrackedZonePos._XZ()).sqrMagnitude;
-                        if (movedSq > 80f * 80f)
+                        bool stalledOutsideRing = plt.ai?.commandStream != null
+                                               && plt.ai.commandStream.activeCommand == null
+                                               && plt.ai.commandStream.commands.Count == 0
+                                               && Vector3.Distance(plt.cachedPositionXZ, rec.targetZone.core.position._XZ()) > 45f;
+                        if (movedSq > 80f * 80f || stalledOutsideRing)
                         {
                             IssueSafeDisengageToRefitZone(rec, isMidTransitRepath: true);
                         }
@@ -607,10 +634,16 @@ namespace RegimentsTacticalOrders
 
                     case eRefitRotationPhase.RefittingAtSupply:
                     {
+                        if (plt.refit != null && !plt.refit.isInRefitZone)
+                        {
+                            // Platoon left the RefitZone (e.g. supply truck moved away) -> resume InboundToSupply tracking!
+                            rec.phase = eRefitRotationPhase.InboundToSupply;
+                            break;
+                        }
                         if (plt.refit != null && plt.refit.IsRefitComplete(0.99f, 0.99f))
                         {
                             bool autoReturn = Plugin.AutoReturnAfterRefit != null && Plugin.AutoReturnAfterRefit.Value;
-                            bool postThreatened = TacticalThreatGridView.EnsureInstance().IsWorldPointInSpottedKillZone(rec.savedPos, plt.parameters.isHelicopter);
+                            bool postThreatened = IsSavedPostThreatenedBySpottedEnemy(rec.savedPos, plt);
 
                             // Never auto-return blindly into an overrun / enemy-covered post!
                             if (autoReturn && !postThreatened)
@@ -687,14 +720,39 @@ namespace RegimentsTacticalOrders
                 return;
             }
 
-            Vector3 c = MapHeightQueries.GetAlignedPosition(shown.savedPos, onlyPositive: true) + Vector3.up * 2.5f;
-            for (int i = 0; i < 32; i++)
+            if ((shown.savedPos - _lastRingWorldPos).sqrMagnitude > 0.04f)
             {
-                float ang = i * (Mathf.PI * 2f / 32f);
-                RingPtsScratch[i] = new Vector3(c.x + Mathf.Cos(ang) * 22f, c.y, c.z + Mathf.Sin(ang) * 22f);
+                _lastRingWorldPos = shown.savedPos;
+                Vector3 c = MapHeightQueries.GetCoarseAlignedPosition(shown.savedPos, onlyPositive: true) + Vector3.up * 2.5f;
+                for (int i = 0; i < 32; i++)
+                {
+                    float ang = i * (Mathf.PI * 2f / 32f);
+                    RingPtsScratch[i] = new Vector3(c.x + Mathf.Cos(ang) * 22f, c.y, c.z + Mathf.Sin(ang) * 22f);
+                }
+                _savedPostRing.SetPositions(RingPtsScratch);
             }
-            _savedPostRing.SetPositions(RingPtsScratch);
-            _savedPostRing.enabled = true;
+            if (!_savedPostRing.enabled)
+                _savedPostRing.enabled = true;
+        }
+
+        private static bool IsSavedPostThreatenedBySpottedEnemy(Vector3 savedPos, PlatoonCore ourPlt)
+        {
+            var player = GameQueries.activePlayer;
+            if ((object)player == null) return false;
+            var enemies = GameQueries.GetEnemyPlatoonsFor(player);
+            if (enemies == null) return false;
+
+            Vector3 savedXZ = savedPos._XZ();
+            for (int i = 0; i < enemies.Count; i++)
+            {
+                PlatoonCore e = enemies[i];
+                if ((object)e == null || !e.isNotNull || e.isRetreating || !e.IsSpotted())
+                    continue;
+                float rng = Mathf.Max(450f, TacticalMath.GetEnemyThreatRange(e, ourPlt));
+                if ((e.cachedPositionXZ - savedXZ).sqrMagnitude <= rng * rng)
+                    return true;
+            }
+            return false;
         }
 
         private void ShowToast(string richMsg, float durationSec)
@@ -710,14 +768,23 @@ namespace RegimentsTacticalOrders
             if (!GameQueries.isInScene || Event.current.type != EventType.Repaint || !TacticalEventBus.IsMainHudVisible())
                 return;
 
-            EnsureToastStyles();
-            float w = 520f;
-            float h = 24f;
-            Rect r = new Rect((Screen.width - w) * 0.5f, 80f, w, h);
-            GUI.DrawTexture(r, _toastBgTex);
-            GUI.DrawTexture(new Rect(r.x, r.y, r.width, 1.5f), _toastBorderTex);
-            GUI.DrawTexture(new Rect(r.x, r.yMax - 1f, r.width, 1f), _toastBorderTex);
-            GUI.Label(r, _hudToastMessage, _toastStyle);
+            TacticalUiScaler.BeginScaledGui(out Matrix4x4 prevMatrix, out _, out float vw, out _);
+            try
+            {
+                EnsureToastStyles();
+                float w = 540f;
+                float h = 24f;
+                float y = TacticalUiScaler.GetTopCenterToastY(isRefitToast: true);
+                Rect r = new Rect((vw - w) * 0.5f, y, w, h);
+                GUI.DrawTexture(r, _toastBgTex);
+                GUI.DrawTexture(new Rect(r.x, r.y, r.width, 1.5f), _toastBorderTex);
+                GUI.DrawTexture(new Rect(r.x, r.yMax - 1f, r.width, 1f), _toastBorderTex);
+                GUI.Label(r, _hudToastMessage, _toastStyle);
+            }
+            finally
+            {
+                GUI.matrix = prevMatrix;
+            }
         }
 
         private void EnsureToastStyles()
@@ -788,7 +855,9 @@ namespace RegimentsTacticalOrders
     {
         public void OnPointerClick(PointerEventData eventData)
         {
-            if (eventData != null && eventData.button == PointerEventData.InputButton.Right)
+            if (eventData != null
+                && eventData.button == PointerEventData.InputButton.Right
+                && TacticalEventBus.IsTacticalGameplayInputAllowed())
             {
                 RefitRotationManager.EnsureInstance().TriggerForCurrentSelection(bypassTrenchConfirm: false);
             }

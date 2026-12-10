@@ -1,6 +1,6 @@
 # Regiments Tactical Orders — Developer Handover & Architecture Guide
 
-**Current Version:** `2.5.0` (single-sourced via `Directory.Build.props`)  
+**Current Version:** `2.5.1` (single-sourced via `Directory.Build.props`)  
 **Target Game:** *Regiments* (Steam AppID `1109680` & GOG — Unity Mono x64, `net472`)  
 **Mod Loader:** BepInEx `5.4.23.6` (`win_x64`) + HarmonyX (`0Harmony.dll`)  
 **Repository Status:** Private GitHub repository `https://github.com/AdamCrusader/RegimentsTacticalOrders` (**keep PRIVATE until explicitly instructed by the owner**).
@@ -23,8 +23,8 @@ c:\Antigravity\RegimentsTacticalOrders\
 ├── CommandPanelInjector.cs           # Injects 3 custom command buttons + procedural icons + Right-Click bridges & Arty [Y] switch
 ├── LOSToolRangeCarrier.cs            # Carries selected platoon Vision & Weapon Range circles onto [C] LOS tool
 ├── Core/
-│   ├── TacticalEventBus.cs           # Scene-lifecycle-safe event hub, HUD visibility checks, last-selected cache
-│   └── TacticalThreatGridView.cs     # v2.4: 2-frame main-thread 128x128 terrain/UNav bake + headless Ground/Helo threat snapshots
+│   ├── TacticalEventBus.cs           # Scene-lifecycle-safe event hub, modal/HUD occlusion checks, Virtual-1080p DPI scaler
+│   └── TacticalThreatGridView.cs     # v2.4: Progressive coarse-height/UNav bake + parallelized headless Ground/Helo threat snapshots
 ├── Pacing/
 │   ├── TacticalTimeController.cs     # v2.3 (2A): TimeScalePanel index=2 fix, [ / ] / \ speed hotkeys, Ambush Auto-Slow
 │   └── TacticalCrisisAlertsHUD.cs    # v2.3 (2B): Raycast-blocking uGUI Crisis Alert Pills + Left-Click / ` camera jump & Refit Return
@@ -32,11 +32,11 @@ c:\Antigravity\RegimentsTacticalOrders\
 │   ├── FireAndDisplaceManager.cs     # v2.3 (1B): Context-sensitive [Y] Artillery auto-displace around anchor area
 │   ├── TacticalPathfinder.cs         # v2.4 (1A): Masked Move [J / Right-Click G] 128x128 A* dead-ground route plotter (<=1.85x cap)
 │   ├── RefitRotationManager.cs       # v2.4 (1D): Resupply & Return [K / Right-Click Retreat] with saved post, guards & 1Hz truck tracking
-│   ├── TotSyncCommand.cs             # v2.5 (3C): Time-on-Target [T / Alt] Smoke bloom vs. Lethal HE Blast Safe Line synchronization
+│   ├── TotSyncCommand.cs             # v2.5 (3C): Time-on-Target [L / Alt] Smoke bloom vs. Lethal HE Blast Safe Line synchronization
 │   └── BoundingOverwatchSession.cs   # v2.5 (1C): Multi-platoon [Alt+Y / Right-Click Y] TeamA/TeamB leapfrog with combat freeze guard
 ├── Recon/
-│   ├── EnemyThreatInspector.cs       # v2.3 (3B): Polar-radial single-enemy 3D Gun/ATGM/AA rings + range-delta badge
-│   └── AcousticBearingTracker.cs     # v2.5 (3A): <15ns filtered unspotted Counter-Battery non-collinear CEP ellipses & 1600m ATGM wedges
+│   ├── EnemyThreatInspector.cs       # v2.3 (3B): 96-ray polar-radial single-enemy 3D Gun/ATGM/AA rings + range-delta badge
+│   └── AcousticBearingTracker.cs     # v2.5 (3A): ~2ns filtered unspotted Counter-Battery non-collinear CEP ellipses & 1600m ATGM wedges
 ├── installer/                        # Option A: 1-Click Offline .NET 4.7.2 WinForms Setup & Uninstaller
 │   ├── RegimentsTacticalOrders.Installer.csproj
 │   ├── app.manifest                  # asInvoker (on-demand UAC relaunch) + PerMonitorV2/SystemAware DPI
@@ -68,7 +68,7 @@ c:\Antigravity\RegimentsTacticalOrders\
 
 ### 2.1 Entry Point & Configuration (`Plugin.cs`)
 - GUID: `com.regiments.tacticalorders` (`BepInEx\config\com.regiments.tacticalorders.cfg`).
-- Binds conflict-free hotkeys (`G` Spot & Pull Back, `J` Masked Move, `Y` Shoot & Scoot / Artillery Fire & Displace, `Alt+Y` Bounding Overwatch, `K` Resupply & Return, `T` TOT Sync Arm in-mode toggle, `U` Vision Overlay cycle/hold-to-peek, `F8` / `Shift+U` Options Panel, `[` / `]` / `\` Tactical Slow-Mo & Speed Step, `` ` `` Crisis Jump) and all live visual/UX settings.
+- Binds conflict-free hotkeys (`G` Spot & Pull Back, `J` Masked Move, `Y` Shoot & Scoot / Artillery Fire & Displace, `Alt+Y` Bounding Overwatch, `K` Resupply & Return, `L` TOT Sync Arm in-mode toggle, `U` Vision Overlay cycle/hold-to-peek, `F8` / `Shift+U` Options Panel, `[` / `]` / `\` Tactical Slow-Mo & Speed Step, `` ` `` Crisis Jump) and all live visual/UX settings.
 - Calls `TacticalEventBus.EnsureInitialized()` and `new Harmony(PluginGuid).PatchAll()` in `Awake()`.
 
 ### 2.2 HUD Integration & Context-Multiplexed Command Buttons (`CommandPanelInjector.cs`)
@@ -92,7 +92,7 @@ c:\Antigravity\RegimentsTacticalOrders\
 ### 2.4 Command Pacing & Battlefield Recon (`Pacing/*`, `Recon/*`, `TacticalVisionOverlay.cs`)
 - **Tactical Slow-Mo & Ambush Auto-Slow (`2A`, `Pacing/TacticalTimeController.cs`):** Fixes vanilla `TimeScalePanel`'s hardcoded `index = 2` desync bug via Harmony reflection sync, unlocks `0.50x / 0.75x / 1.00x / 1.50x / 2.00x` (plus optional `0.25x`), adds `[` / `]` / `\` speed hotkeys, and drives `Time.unscaledTime` Ambush Auto-Slow respecting manual `PauseManager` pause.
 - **Clickable Off-Screen Crisis Alert Pills (`2B`, `Pacing/TacticalCrisisAlertsHUD.cs`):** Raycast-blocking uGUI pills parented under `GameHUDCanvas` (`<= 3` concurrent, per-platoon cooldown, off-screen camera frustum filter) for ATGM/flank hits, unit losses, panic, `<15%` critical ammo, and refit completion. Left-click / `` ` `` jumps camera (`Shift+Click` preserves selection); Right-click dismisses (or dispatches Refit Return).
-- **Single-Enemy 3D Threat & LOS Envelope Inspector (`3B`, `Recon/EnemyThreatInspector.cs`):** Clicking a spotted enemy (`refOnlySelection`) or holding `Alt + Hover` casts a `144`-ray polar-radial LOS fan (`LOSMapCasterJobs.Cast` with `step = 2f`) to render 3D terrain-masked Gun (red), ATGM max + dead-zone min (magenta), and Helo-AA (amber) envelopes plus a live range-delta matchup badge against `_lastSelectedFriendlyPlatoon`. Strictly respects `cachedIsIdentified` fog-of-war fairness.
+- **Single-Enemy 3D Threat & LOS Envelope Inspector (`3B`, `Recon/EnemyThreatInspector.cs`):** Clicking a spotted enemy (`refOnlySelection`) or holding `Alt + Hover` casts a `96`-ray polar-radial LOS fan (`LOSMapCasterJobs.Cast` with `step = 2f`) to render 3D terrain-masked Gun (red), ATGM max + dead-zone min (magenta), and Helo-AA (amber) envelopes plus a live range-delta matchup badge against `_lastSelectedFriendlyPlatoon`. Strictly respects `cachedIsIdentified` fog-of-war fairness.
 - **Counter-Battery & Unspotted ATGM Origin Cones (`3A`, `Recon/AcousticBearingTracker.cs`):** `<15 ns` fast filter in `WeaponShotHook` skips small arms/MGs/autocannons (`!isIndirect && !isGuided && reloadTime < 1.5f`), checks `MapInfo.GetPlayBounds()` to ignore off-map `ServiceAI` emitters, renders non-collinear re-jittered CEP ellipses (`Hash2D(shooterId, salvoIndex)`) + minimap rings for unspotted on-map artillery salvos (`>= 3` shells), and renders strictly fixed-`1,600m` azimuth-jittered bearing wedges for incoming unspotted ATGM/cannon fire (`<= 2,500m`, zero range leak).
 - **True-Vector 3D NATO Tactical Vision & Threat Overlay (`TacticalVisionOverlay.cs`) & LOS Tool Range Rings (`LOSToolRangeCarrier.cs`):** `0.42 MB` VRAM bicubic Marching-Triangles 3D contours, NATO inward hachure ticks, world-tiled diagonal cover hatching, radial camera spotlight, context-aware Helicopter AA switching, and `0%` background CPU while paused.
 
@@ -113,9 +113,9 @@ Key decompiled *Regiments* (`MainAssembly.dll`) files in `decompiled/` (`105+` c
 ## 4. Installer & Release Packaging Architecture
 
 ### 4.1 Dual Player Install Options
-1. **Option A (`RegimentsTacticalOrders_v2.5.0_Setup.exe`):** Standalone `.NET Framework 4.7.2` WinForms executable (`~740 KB`, zero external dependencies) embedding `BepInEx 5.4.23.6 win_x64` + `RegimentsTacticalOrders.dll` + `THIRD_PARTY_LICENSES.txt`, with Steam/GOG multi-drive discovery, on-demand UAC relaunch, exact post-install byte-size verification, config preservation, and shared-BepInEx-safe uninstallation.
-2. **Option B (`RegimentsTacticalOrders_v2.5.0_AllInOne.zip`):** Single archive with POSIX forward-slash entry paths (`New-NormalizedZip`) for Windows & Steam Deck / Linux Proton (`WINEDLLOVERRIDES="winhttp=n,b" %command%`).
-3. **Existing BepInEx Update (`RegimentsTacticalOrders_v2.5.0_PluginOnly.zip`) + `SHA256SUMS.txt` + `release_notes_v2.5.0.md`.**
+1. **Option A (`RegimentsTacticalOrders_v2.5.1_Setup.exe`):** Standalone `.NET Framework 4.7.2` WinForms executable (`~740 KB`, zero external dependencies) embedding `BepInEx 5.4.23.6 win_x64` + `RegimentsTacticalOrders.dll` + `THIRD_PARTY_LICENSES.txt`, with Steam/GOG multi-drive discovery, on-demand UAC relaunch, exact post-install byte-size verification, config preservation, and shared-BepInEx-safe uninstallation.
+2. **Option B (`RegimentsTacticalOrders_v2.5.1_AllInOne.zip`):** Single archive with POSIX forward-slash entry paths (`New-NormalizedZip`) for Windows & Steam Deck / Linux Proton (`WINEDLLOVERRIDES="winhttp=n,b" %command%`).
+3. **Existing BepInEx Update (`RegimentsTacticalOrders_v2.5.1_PluginOnly.zip`) + `SHA256SUMS.txt` + `release_notes_v2.5.1.md`.**
 
 ### 4.2 Everyday Commands
 

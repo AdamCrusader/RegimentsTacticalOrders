@@ -1,4 +1,4 @@
-# Regiments Tactical Orders & NATO Vision Overlay (`v2.5.0`)
+# Regiments Tactical Orders & NATO Vision Overlay (`v2.5.1`)
 
 A lightweight, zero-bloat tactical QoL, 3D Cold War situational-awareness, combined-arms synchronization, and platoon maneuver-automation mod for **Regiments** (Steam & GOG).
 
@@ -11,8 +11,8 @@ A lightweight, zero-bloat tactical QoL, 3D Cold War situational-awareness, combi
 Pick whichever way you prefer—**BepInEx 5.4.23.6 (x64) is already bundled inside both downloads**, and your campaign/operational save files are never modified:
 
 ### Option A — 1-Click Windows Installer & Uninstaller *(Easiest)*
-1. Download **`RegimentsTacticalOrders_v2.5.0_Setup.exe`** from the [**Releases page**](https://github.com/AdamCrusader/RegimentsTacticalOrders/releases/latest).
-2. Run `RegimentsTacticalOrders_v2.5.0_Setup.exe`.
+1. Download **`RegimentsTacticalOrders_v2.5.1_Setup.exe`** from the [**Releases page**](https://github.com/AdamCrusader/RegimentsTacticalOrders/releases/latest).
+2. Run `RegimentsTacticalOrders_v2.5.1_Setup.exe`.
    - *Note:* Because this is a free open-source community tool without a paid Microsoft EV certificate, Windows SmartScreen may show *"Windows protected your PC"*. Click **More info -> Run anyway** *(or use **Option B**'s plain `.zip` below if you prefer never running `.exe` installers)*.
 3. Setup automatically finds your **Steam** or **GOG** `Regiments` folder across all drives. Click **Install Mod**.
 4. Launch **Regiments** normally! *(Run `Setup.exe` again anytime to **Update** or **Uninstall** in one click.)*
@@ -20,11 +20,11 @@ Pick whichever way you prefer—**BepInEx 5.4.23.6 (x64) is already bundled insi
 ![1-Click Offline Windows Setup & Uninstaller](docs/images/06_setup_installer.png)
 
 ### Option B — Single Drop-In `.zip` *(No `.exe` / Manual / Steam Deck)*
-1. Download **`RegimentsTacticalOrders_v2.5.0_AllInOne.zip`** from the [**Releases page**](https://github.com/AdamCrusader/RegimentsTacticalOrders/releases/latest).
+1. Download **`RegimentsTacticalOrders_v2.5.1_AllInOne.zip`** from the [**Releases page**](https://github.com/AdamCrusader/RegimentsTacticalOrders/releases/latest).
 2. Open your `Regiments` installation folder (where `Regiments.exe` sits):
    - **Steam:** Right-click *Regiments* in your Library -> **Manage -> Browse local files**.
    - **GOG Galaxy:** Right-click *Regiments* -> **Manage installation -> Show folder**.
-3. Extract **all files** from `RegimentsTacticalOrders_v2.5.0_AllInOne.zip` directly into that `Regiments` folder (so `winhttp.dll` and `BepInEx\` sit right next to `Regiments.exe`).
+3. Extract **all files** from `RegimentsTacticalOrders_v2.5.1_AllInOne.zip` directly into that `Regiments` folder (so `winhttp.dll` and `BepInEx\` sit right next to `Regiments.exe`).
 4. Launch **Regiments**!
    - **Steam Deck / Linux (Proton) users:** Add this one line under *Regiments -> Properties -> General -> Launch Options*:
      ```text
@@ -32,7 +32,7 @@ Pick whichever way you prefer—**BepInEx 5.4.23.6 (x64) is already bundled insi
      ```
 
 ### Already Using BepInEx?
-Download **`RegimentsTacticalOrders_v2.5.0_PluginOnly.zip`** and extract `BepInEx/plugins/RegimentsTacticalOrders.dll` into your `Regiments` directory.
+Download **`RegimentsTacticalOrders_v2.5.1_PluginOnly.zip`** and extract `BepInEx/plugins/RegimentsTacticalOrders.dll` into your `Regiments` directory.
 
 ---
 
@@ -48,7 +48,7 @@ Download **`RegimentsTacticalOrders_v2.5.0_PluginOnly.zip`** and extract `BepInE
 
 ---
 
-## Complete Features & Conflict-Free Controls (`v2.5.0`)
+## Complete Features & Conflict-Free Controls (`v2.5.1`)
 
 Every hotkey is carefully chosen so it never conflicts with vanilla *Regiments* controls (`WASD`, `Q/E/Z/X/R/F/V/B/N/M`, `C`, `Tab`, `Space`, `1-0`, `F1-F4`):
 
@@ -63,7 +63,7 @@ Every hotkey is carefully chosen so it never conflicts with vanilla *Regiments* 
 | **Artillery Fire & Displace** | **`Y`** *(when pure Artillery selected)* | Toggles automatic `250–320m` counter-battery scoot after each completed salvo (defaults ON for SPGs/MLRS, OFF for towed guns; preserves `RefitZone` coverage) |
 | **Multi-Platoon Bounding Overwatch** | **`Alt + Y`** *(or Right-Click Bottom Mod Button, `2+` units)* | Splits `2+` combat platoons into Overwatch & Bounding elements that leapfrog crest-to-crest along offset firing rails (freezes swaps while suppressed/engaged) |
 | **Hull-Down Firing Crest Snap** | Hold **`Alt` + Click** *(while aiming `Y` or `G`)* | Marks and snaps destination onto the exact first hill crest / LOS keyhole along your path (with `+m` / `-m` range-advantage readout) |
-| **Time-on-Target (TOT) Assault Sync** | Press **`T`** *(or Hold `Alt` near strike ring)* | Synchronizes `Attack-Move` / `Shoot & Scoot` / `Masked Move` departure to arrive at **Smoke bloom** (`T_impact + 4s`) or outside the **HE Blast Safe Line** (`T_salvoEnd + 2s`) |
+| **Time-on-Target (TOT) Assault Sync** | Press **`L`** *(or Hold `Alt` with Attack-Move near strike ring)* | Synchronizes `Attack-Move` / `Shoot & Scoot` / `Masked Move` departure to arrive at **Smoke bloom** (`T_impact + 4s`) or outside the **HE Blast Safe Line** (`T_salvoEnd + 2s`) |
 | **Resupply & Return Rotation** | **`K`** *(or Right-Click Retreat Button)* | Saves your frontline post, safely disengages to the nearest active on-map `RefitZone` (zero off-map retreat risk, tracks moving Supply Trucks), and pops a 1-click **Return Pill** when refitted |
 | **Tactical Slow-Mo & Speed Step** | **`[`** / **`]`** / **`\`** *(or HUD `-` / `+` buttons)* | Unlocks `0.50x` & `0.75x` tactical slow-motion (`\` toggles `0.50x <-> 1.00x` in one key) + optional off-screen Ambush Auto-Slow |
 | **Off-Screen Crisis Alert Pills** | **` ` `** *(Tilde)* / *Click Upper-Left Pill* | Up to 3 clickable NATO pills for off-screen ATGM/flank hits, unit loss, panic, `<15%` ammo, and refit completion (`Left-Click` jumps camera; `Right-Click` dismisses / confirms Refit Return) |
@@ -87,7 +87,7 @@ Every hotkey is carefully chosen so it never conflicts with vanilla *Regiments* 
 
 ## Uninstallation
 
-- **If you used `Setup.exe` (Option A):** Run `RegimentsTacticalOrders_v2.5.0_Setup.exe` and click **Uninstall Mod**. It removes the mod cleanly (and removes BepInEx automatically if no other plugins are installed).
+- **If you used `Setup.exe` (Option A):** Run `RegimentsTacticalOrders_v2.5.1_Setup.exe` and click **Uninstall Mod**. It removes the mod cleanly (and removes BepInEx automatically if no other plugins are installed).
 - **Manual removal (Option B):** Delete `Regiments\BepInEx\plugins\RegimentsTacticalOrders.dll` (and to remove BepInEx entirely, delete `Regiments\BepInEx\`, `winhttp.dll`, `doorstop_config.ini`, and `.doorstop_version`).
 
 ---

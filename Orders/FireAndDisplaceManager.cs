@@ -76,6 +76,7 @@ namespace RegimentsTacticalOrders
             TacticalEventBus.EnsureInitialized();
             TacticalEventBus.PlayerCommandFinished += OnPlayerCommandFinished;
             TacticalEventBus.PlayerCommandsCleared += OnPlayerCommandsCleared;
+            TacticalEventBus.PlayerPlatoonTeleported += OnPlayerPlatoonTeleported;
             TacticalEventBus.PlatoonRemoved += OnPlatoonRemoved;
             TacticalEventBus.BattleSceneUnloading += OnBattleSceneUnloading;
         }
@@ -85,8 +86,21 @@ namespace RegimentsTacticalOrders
             if (_instance == this) _instance = null;
             TacticalEventBus.PlayerCommandFinished -= OnPlayerCommandFinished;
             TacticalEventBus.PlayerCommandsCleared -= OnPlayerCommandsCleared;
+            TacticalEventBus.PlayerPlatoonTeleported -= OnPlayerPlatoonTeleported;
             TacticalEventBus.PlatoonRemoved -= OnPlatoonRemoved;
             TacticalEventBus.BattleSceneUnloading -= OnBattleSceneUnloading;
+        }
+
+        private void OnPlayerPlatoonTeleported(PlatoonCore plt)
+        {
+            if ((object)plt == null || !plt.isNotNull)
+                return;
+            if (_batteries.TryGetValue(plt.cachedInstanceID, out var st))
+            {
+                // Refresh battery anchor when dragged/repositioned during Deployment!
+                st.anchorPosXZ = plt.movement?.mover != null ? plt.movement.mover.position._XZ() : plt.cachedPositionXZ;
+                st.hasAnchor = true;
+            }
         }
 
         private void OnBattleSceneUnloading()
@@ -251,11 +265,12 @@ namespace RegimentsTacticalOrders
                 if (plt.parameters != null && plt.parameters.isTowed)
                     defaultOn = false;
 
+                bool inDeployment = InputStateController.active != null && InputStateController.active.isInDeployment;
                 st = new BatteryState
                 {
                     enabled = defaultOn,
                     anchorPosXZ = plt.cachedPositionXZ,
-                    hasAnchor = true
+                    hasAnchor = !inDeployment
                 };
                 _batteries[id] = st;
             }
@@ -283,8 +298,14 @@ namespace RegimentsTacticalOrders
                 }
                 else
                 {
-                    st.anchorPosXZ = plt.cachedPositionXZ;
-                    st.hasAnchor = true;
+                    // Do not overwrite frontline battery anchor with rear Supply Truck coordinates during a Refit & Return trip!
+                    bool inRefitTransit = RefitRotationManager.EnsureInstance().TryGetSavedPost(plt, out var rotRec)
+                                       && rotRec.phase != eRefitRotationPhase.ReturningToFrontlinePost;
+                    if (!inRefitTransit)
+                    {
+                        st.anchorPosXZ = plt.cachedPositionXZ;
+                        st.hasAnchor = true;
+                    }
                 }
                 return;
             }
@@ -292,9 +313,12 @@ namespace RegimentsTacticalOrders
             // 2. If an ArtilleryAttackCommand finished and Fire & Displace is ON, schedule post-salvo displacement
             if (finishedCmd is ArtilleryAttackCommand && st.enabled)
             {
-                // Respect player's explicit Shift-queue!
+                // Respect player's explicit Shift-queue (and clear any firing telemetry badge)!
                 if (plt.ai?.commandStream?.commands != null && plt.ai.commandStream.commands.Count > 0)
+                {
+                    ClearTelemetry(plt, id);
                     return;
+                }
 
                 if (!st.hasAnchor)
                 {
@@ -347,6 +371,7 @@ namespace RegimentsTacticalOrders
                 return;
 
             float now = Time.time;
+            int displacedThisFrame = 0;
             for (int i = _pendingGraceIds.Count - 1; i >= 0; i--)
             {
                 int id = _pendingGraceIds[i];
@@ -358,6 +383,10 @@ namespace RegimentsTacticalOrders
 
                 if (now < st.graceCompleteTime)
                     continue;
+
+                // Stagger multi-battery group displacements across consecutive frames (max 1 navmesh/LOS solve per frame!)
+                if (displacedThisFrame >= 1)
+                    break;
 
                 _pendingGraceIds.RemoveAt(i);
                 st.graceCompleteTime = -1f;
@@ -376,6 +405,7 @@ namespace RegimentsTacticalOrders
                 }
 
                 ExecuteDisplacementMove(plt, id, st);
+                displacedThisFrame++;
             }
         }
 

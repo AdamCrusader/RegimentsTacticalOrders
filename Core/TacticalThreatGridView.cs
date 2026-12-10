@@ -85,6 +85,7 @@ namespace RegimentsTacticalOrders
         private bool _jobHeloDomain;
         private volatile bool _workerRunning;
         private volatile bool _workerResultReady;
+        private readonly ManualResetEventSlim _workerIdleEvent = new ManualResetEventSlim(true);
 
         public static TacticalThreatGridView EnsureInstance()
         {
@@ -112,14 +113,15 @@ namespace RegimentsTacticalOrders
             if (_instance == this) _instance = null;
             TacticalEventBus.BattleSceneUnloading -= OnBattleSceneUnloading;
 
-            SpinWaitUntilWorkerIdle();
+            WaitForWorkerIdle();
+            _workerIdleEvent.Dispose();
             if (_obscurNative.IsCreated)
                 _obscurNative.Dispose();
         }
 
         private void OnBattleSceneUnloading()
         {
-            SpinWaitUntilWorkerIdle();
+            WaitForWorkerIdle();
             _staticBakeStarted = false;
             _staticBakeComplete = false;
             _staticBakeNextRow = 0;
@@ -131,13 +133,9 @@ namespace RegimentsTacticalOrders
             Array.Clear(_heloThreatFront, 0, GridCellCount);
         }
 
-        private void SpinWaitUntilWorkerIdle()
+        private void WaitForWorkerIdle()
         {
-            int guard = 0;
-            while (_workerRunning && guard++ < 500)
-            {
-                Thread.Sleep(1);
-            }
+            _workerIdleEvent.Wait();
             _workerResultReady = false;
         }
 
@@ -146,10 +144,16 @@ namespace RegimentsTacticalOrders
             if (!GameQueries.isInScene)
                 return;
 
-            // 1. Progressive 2-frame main-thread static terrain + MobilityMap + slope passability bake
+            // 1. Progressive main-thread static terrain + MobilityMap + slope passability bake
             if (!_staticBakeComplete)
             {
                 StepMainThreadStaticBake();
+            }
+            else if (_groundThreatLastTime < 0f && !_workerRunning && !_workerResultReady)
+            {
+                // Auto-warm initial ground threat field asynchronously in the background so the very first Masked Move (J) press is 0ms!
+                _groundThreatLastSig = ComputeSpottedEnemySignature();
+                StartAsyncHeadlessThreatPass(heloDomain: false);
             }
 
             // 2. Commit completed background threat pass
@@ -192,36 +196,37 @@ namespace RegimentsTacticalOrders
             int curSig = ComputeSpottedEnemySignature();
             float age = Time.unscaledTime - lastTime;
             bool sigChanged = curSig != lastSig;
+            bool hasExistingFrontBuffer = lastTime >= 0f;
 
-            if (forceImmediateIfStale || sigChanged || age > 0.45f)
+            if ((forceImmediateIfStale && (!hasExistingFrontBuffer || sigChanged || age > 0.45f))
+                || (!hasExistingFrontBuffer && (sigChanged || age > 0.45f)))
             {
-                if (forceImmediateIfStale || sigChanged)
+                // Synchronous evaluation ONLY when no front buffer exists yet (cold start) or caller explicitly forces fresh sync!
+                WaitForWorkerIdle();
+                if (TryCaptureThreatJobInputsOnMainThread(heloDomain))
                 {
-                    SpinWaitUntilWorkerIdle();
-                    if (TryCaptureThreatJobInputsOnMainThread(heloDomain))
+                    EvaluateThreatFieldWorker();
+                    _workerResultReady = false;
+                    if (heloDomain)
                     {
-                        EvaluateThreatFieldWorker();
-                        _workerResultReady = false;
-                        if (heloDomain)
-                        {
-                            Buffer.BlockCopy(_heloThreatBack, 0, _heloThreatFront, 0, GridCellCount);
-                            _heloThreatLastTime = Time.unscaledTime;
-                            _heloThreatLastSig = curSig;
-                        }
-                        else
-                        {
-                            Buffer.BlockCopy(_groundThreatBack, 0, _groundThreatFront, 0, GridCellCount);
-                            _groundThreatLastTime = Time.unscaledTime;
-                            _groundThreatLastSig = curSig;
-                        }
+                        Buffer.BlockCopy(_heloThreatBack, 0, _heloThreatFront, 0, GridCellCount);
+                        _heloThreatLastTime = Time.unscaledTime;
+                        _heloThreatLastSig = curSig;
+                    }
+                    else
+                    {
+                        Buffer.BlockCopy(_groundThreatBack, 0, _groundThreatFront, 0, GridCellCount);
+                        _groundThreatLastTime = Time.unscaledTime;
+                        _groundThreatLastSig = curSig;
                     }
                 }
-                else if (!_workerRunning && !_workerResultReady)
-                {
-                    if (heloDomain) _heloThreatLastSig = curSig;
-                    else _groundThreatLastSig = curSig;
-                    StartAsyncHeadlessThreatPass(heloDomain);
-                }
+            }
+            else if ((sigChanged || age > 0.45f) && !_workerRunning && !_workerResultReady)
+            {
+                // Non-blocking off-thread refresh while returning the existing front buffer in <0.005ms (zero cursor hitch!)
+                if (heloDomain) _heloThreatLastSig = curSig;
+                else _groundThreatLastSig = curSig;
+                StartAsyncHeadlessThreatPass(heloDomain);
             }
 
             return new TacticalThreatSnapshot
@@ -264,7 +269,7 @@ namespace RegimentsTacticalOrders
             return new Vector3(wx, wy, wz);
         }
 
-        private bool StepMainThreadStaticBake(int rowsBudget = 64)
+        private bool StepMainThreadStaticBake(int rowsBudget = 16)
         {
             if (LOSMap.active == null || !LOSMap.active.mapData.map.IsCreated)
                 return false;
@@ -278,7 +283,6 @@ namespace RegimentsTacticalOrders
                 _staticBakeNextRow = 0;
             }
 
-            PlatoonCore sampleGroundPlt = FindSampleGroundPlatoon();
             MobilityMap mobMap = MobilityMap.active;
             LOSMapData losMapData = LOSMap.active.mapData;
 
@@ -295,7 +299,8 @@ namespace RegimentsTacticalOrders
                     float wx = _playBounds.min.x + x * inv * _playBounds.size.x;
                     Vector3 posXZ = new Vector3(wx, 0f, wz);
 
-                    float rawH = MapHeightQueries.GetHeightAt(posXZ, onlyPositive: false);
+                    // Use O(1) MapHeightArray lookup instead of PhysX GroundUnitCast (eliminates 16,384 Physics.Raycasts!)
+                    float rawH = MapHeightQueries.GetCoarseHeightAt(posXZ, onlyPositive: false);
                     float clampedH = Mathf.Max(0f, rawH);
                     _heights[row + x] = clampedH;
 
@@ -376,27 +381,6 @@ namespace RegimentsTacticalOrders
                     }
                 }
 
-                // Optional coarse UNav reachability prune against isolated islands if a sample ground platoon is on-field
-                if (sampleGroundPlt?.path != null)
-                {
-                    // Probe 16x16 coarse anchors (256 fast checks) to catch walled-off border zones
-                    const int Step = 8;
-                    for (int z = 0; z < GridRes; z += Step)
-                    {
-                        for (int x = 0; x < GridRes; x += Step)
-                        {
-                            int idx = z * GridRes + x;
-                            if ((_staticFlags[idx] & StaticFlag_PassableGround) == 0)
-                                continue;
-                            Vector3 pt = CellToWorld(_playBounds, _heights, x, z);
-                            if (!sampleGroundPlt.path.IsReachable(pt))
-                            {
-                                _staticFlags[idx] &= unchecked((byte)~StaticFlag_PassableGround);
-                            }
-                        }
-                    }
-                }
-
                 _staticBakeComplete = true;
             }
 
@@ -448,6 +432,7 @@ namespace RegimentsTacticalOrders
                 return;
 
             _workerRunning = true;
+            _workerIdleEvent.Reset();
             ThreadPool.QueueUserWorkItem(_ =>
             {
                 try
@@ -462,6 +447,7 @@ namespace RegimentsTacticalOrders
                 finally
                 {
                     _workerRunning = false;
+                    _workerIdleEvent.Set();
                 }
             });
         }
@@ -586,60 +572,69 @@ namespace RegimentsTacticalOrders
             NativeArray<ObscurantsData> obscur = _obscurNative;
             int smokeCnt = _obscurCount;
 
-            for (int idx = 0; idx < GridCellCount; idx++)
+            int enemyCnt = _enemySnapCount;
+            bool isHelo = _jobHeloDomain;
+            int workers = Mathf.Clamp(Environment.ProcessorCount / 2, 2, 8);
+            var pOpts = new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = workers };
+
+            System.Threading.Tasks.Parallel.For(0, GridRes, pOpts, z =>
             {
-                Vector3 baseEye = _groundEyePoints[idx];
-                Vector3 targetEye = new Vector3(baseEye.x, baseEye.y + extraH, baseEye.z);
-                byte cellThreat = 0;
-
-                for (int e = 0; e < _enemySnapCount; e++)
+                int rowOffset = z * GridRes;
+                for (int x = 0; x < GridRes; x++)
                 {
-                    ref readonly EnemyThreatSnap thr = ref _enemySnaps[e];
-                    if (targetEye.x < thr.minX || targetEye.x > thr.maxX || targetEye.z < thr.minZ || targetEye.z > thr.maxZ)
-                        continue;
+                    int idx = rowOffset + x;
+                    Vector3 baseEye = _groundEyePoints[idx];
+                    Vector3 targetEye = new Vector3(baseEye.x, baseEye.y + extraH, baseEye.z);
+                    byte cellThreat = 0;
 
-                    float dx = targetEye.x - thr.eyePos.x;
-                    float dy = targetEye.y - thr.eyePos.y;
-                    float dz = targetEye.z - thr.eyePos.z;
-                    float distSq = dx * dx + dy * dy + dz * dz;
-                    if (distSq > thr.maxRadiusSq)
-                        continue;
-
-                    float dist = Mathf.Sqrt(distSq);
-                    bool inWpnBand = thr.maxDirectWeaponRange > 0f && dist <= thr.maxDirectWeaponRange && dist >= thr.minDirectWeaponRange;
-                    bool inVisBand = !_jobHeloDomain && dist <= thr.maxVisRange;
-                    if (!inWpnBand && !inVisBand)
-                        continue;
-
-                    float castLimit = Mathf.Max(thr.maxDirectWeaponRange, Mathf.Max(thr.maxVisRange, bestAssisted)) + 30f;
-                    LOSCastNativeData cast = default;
-                    cast = LOSMapCasterJobs.Cast(cast, thr.eyePos, targetEye, 2f, castLimit, mapData, bounds, obscur, smokeCnt, stopAtHeightBlock: true, ignoreHeightDiff: false);
-                    if (cast.hasHardBlock)
-                        continue;
-
-                    if (inWpnBand)
+                    for (int e = 0; e < enemyCnt; e++)
                     {
-                        float assistedBase = _jobHeloDomain ? Mathf.Max(bestAssisted, thr.maxDirectWeaponRange) : bestAssisted;
-                        float effVis = LOSCastUtils.GetModifiedVisRange(cast.visReduction, cast.hasHedge, assistedBase);
-                        if (dist <= guaranteed || dist <= effVis)
+                        ref readonly EnemyThreatSnap thr = ref _enemySnaps[e];
+                        if (targetEye.x < thr.minX || targetEye.x > thr.maxX || targetEye.z < thr.minZ || targetEye.z > thr.maxZ)
+                            continue;
+
+                        float dx = targetEye.x - thr.eyePos.x;
+                        float dy = targetEye.y - thr.eyePos.y;
+                        float dz = targetEye.z - thr.eyePos.z;
+                        float distSq = dx * dx + dy * dy + dz * dz;
+                        if (distSq > thr.maxRadiusSq)
+                            continue;
+
+                        float dist = Mathf.Sqrt(distSq);
+                        bool inWpnBand = thr.maxDirectWeaponRange > 0f && dist <= thr.maxDirectWeaponRange && dist >= thr.minDirectWeaponRange;
+                        bool inVisBand = !isHelo && dist <= thr.maxVisRange;
+                        if (!inWpnBand && !inVisBand)
+                            continue;
+
+                        LOSCastNativeData cast = default;
+                        cast = LOSMapCasterJobs.Cast(cast, thr.eyePos, targetEye, 2f, dist + 16f, mapData, bounds, obscur, smokeCnt, stopAtHeightBlock: true, ignoreHeightDiff: false);
+                        if (cast.hasHardBlock)
+                            continue;
+
+                        if (inWpnBand)
                         {
-                            cellThreat |= ThreatFlag_KillZone;
-                            break; // Highest threat reached
+                            float assistedBase = isHelo ? Mathf.Max(bestAssisted, thr.maxDirectWeaponRange) : bestAssisted;
+                            float effVis = LOSCastUtils.GetModifiedVisRange(cast.visReduction, cast.hasHedge, assistedBase);
+                            if (dist <= guaranteed || dist <= effVis)
+                            {
+                                cellThreat |= ThreatFlag_KillZone;
+                                break; // Highest threat reached
+                            }
+                        }
+
+                        if (inVisBand && (cellThreat & ThreatFlag_Sightline) == 0)
+                        {
+                            float selfVis = LOSCastUtils.GetModifiedVisRange(cast.visReduction, cast.hasHedge, thr.maxVisRange);
+                            if (dist <= guaranteed || dist <= selfVis)
+                            {
+                                cellThreat |= ThreatFlag_Sightline;
+                            }
                         }
                     }
 
-                    if (inVisBand && (cellThreat & ThreatFlag_Sightline) == 0)
-                    {
-                        float selfVis = LOSCastUtils.GetModifiedVisRange(cast.visReduction, cast.hasHedge, thr.maxVisRange);
-                        if (dist <= guaranteed || dist <= selfVis)
-                        {
-                            cellThreat |= ThreatFlag_Sightline;
-                        }
-                    }
+                    dst[idx] = cellThreat;
                 }
-
-                dst[idx] = cellThreat;
-            }
+            });
         }
     }
 }

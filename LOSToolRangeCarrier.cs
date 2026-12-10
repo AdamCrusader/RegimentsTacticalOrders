@@ -173,28 +173,42 @@ namespace RegimentsTacticalOrders
     [HarmonyPatch(typeof(DisplayRangesUserAction), "SceneUpdate")]
     internal static class DisplayRangesCursorPatch
     {
-        private static readonly System.Reflection.PropertyInfo IsDisplayingProp =
-            AccessTools.Property(typeof(DisplayRangesUserAction), "isDisplaying");
+        private static readonly System.Action<DisplayRangesUserAction, bool> SetIsDisplaying =
+            CreateIsDisplayingSetter();
 
-        private static void Postfix(DisplayRangesUserAction __instance)
+        private static System.Action<DisplayRangesUserAction, bool> CreateIsDisplayingSetter()
         {
-            if (__instance == null)
-                return;
+            var setter = AccessTools.PropertySetter(typeof(DisplayRangesUserAction), "isDisplaying");
+            if (setter == null)
+                return null;
+            return (System.Action<DisplayRangesUserAction, bool>)System.Delegate.CreateDelegate(
+                typeof(System.Action<DisplayRangesUserAction, bool>),
+                setter);
+        }
+
+        private static bool Prefix(DisplayRangesUserAction __instance)
+        {
+            if ((object)__instance == null)
+                return true;
 
             if (LOSToolRangeCarrier.IsActiveWithSelectedUnit())
             {
-                // Keep isDisplaying false when C is held so DisplayRadialLOSUserAction centers on the cursor
-                // instead of snapping back to the selected unit's current position.
-                IsDisplayingProp?.SetValue(__instance, false, null);
+                // Zero-boxing open delegate + Prefix skip so Shift+C never runs redundant vanilla 5x121 Vector3[] allocations!
+                SetIsDisplaying?.Invoke(__instance, false);
                 LOSToolRangeCarrier.DrawSelectedUnitRangesAt(__instance, CursorData.active.terrainPosition);
+                return false;
             }
+            return true;
         }
     }
 
     [HarmonyPatch(typeof(DisplayRadialLOSUserAction), "Display")]
     internal static class DisplayRadialLOSRingsPatch
     {
-        private static void Prefix(ref Vector3 pos, ref bool showRangeRings)
+        private static readonly System.Reflection.FieldInfo SnapPosField =
+            AccessTools.Field(typeof(DisplayRadialLOSUserAction), "snapPos");
+
+        private static void Prefix(DisplayRadialLOSUserAction __instance, ref Vector3 pos, ref bool showRangeRings)
         {
             if (!LOSToolRangeCarrier.IsActiveWithSelectedUnit())
                 return;
@@ -206,11 +220,16 @@ namespace RegimentsTacticalOrders
             }
 
             // If a helicopter is selected, preview LOS from helicopter treetop altitude instead of ground 6m
+            // (syncing snapPos.y as well so MeshUpdateCoroutine -> UpdateMesh actually raycasts from treetop altitude!)
             var sel = GameQueries.activePlayer?.selection;
-            if (sel != null && sel.Count > 0 && sel.list[0] != null && sel.list[0].parameters != null && sel.list[0].parameters.isHelicopter)
+            if (sel != null && sel.Count > 0 && (object)sel.list[0] != null && (object)sel.list[0].parameters != null && sel.list[0].parameters.isHelicopter)
             {
                 Vector3 terrainBase = CursorData.active.terrainPosition.PositiveY();
                 pos = terrainBase + Vector3.up * GLOBALS.TREETOP_FLY_LEVEL;
+                if ((object)__instance != null && SnapPosField != null)
+                {
+                    SnapPosField.SetValue(__instance, pos.SnapToXZGrid(5, 5));
+                }
             }
         }
     }

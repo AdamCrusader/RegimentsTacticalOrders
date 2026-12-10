@@ -605,6 +605,9 @@ namespace RegimentsTacticalOrders
                 }
             }
 
+            // Enqueue Time-on-Target pre-hold ahead of masked waypoints when TOT Sync ([L]) is armed!
+            TotSyncManager.EnsureInstance().TryEnqueueWaitForTotOnMaskedRoute(validPlatoons, goalWorld, route, additive);
+
             Vector3 prevWp = groupOrigin;
             for (int w = 0; w < route.waypoints.Count; w++)
             {
@@ -693,6 +696,7 @@ namespace RegimentsTacticalOrders
     public class MaskedMoveUserAction : ContextualMoveUserAction, IContextualUserAction
     {
         private static MaskedMoveUserAction _instance;
+        internal static MaskedMoveUserAction PeekInstance => _instance;
 
         public new static MaskedMoveUserAction instance
         {
@@ -783,9 +787,7 @@ namespace RegimentsTacticalOrders
 
             // J hotkey activation from normal gameplay state
             if (!hasContext
-                && InputStateController.active != null
-                && InputStateController.active.isNormal
-                && !InputStateController.active.isInputDisabled
+                && TacticalEventBus.IsTacticalGameplayInputAllowed()
                 && !TacticalEventBus.IsAnyModifierHeld()
                 && hasGroupSelected)
             {
@@ -935,7 +937,12 @@ namespace RegimentsTacticalOrders
 
             bool attackPosture = Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt);
             List<PlatoonCore> plts = list.Select(d => d.plt).ToList();
-            TacticalPathfinder.IssueMaskedMoveOrder(plts, goalCenter, UserAction.isAdditive, attackPosture);
+            MaskedRouteResult? reusePreview = (_previewRoute.valid
+                && _lastPreviewAdditive == UserAction.isAdditive
+                && (goalCenter._XZ() - _lastPreviewGoal._XZ()).sqrMagnitude < 225f)
+                ? _previewRoute
+                : (MaskedRouteResult?)null;
+            TacticalPathfinder.IssueMaskedMoveOrder(plts, goalCenter, UserAction.isAdditive, attackPosture, precomputedRoute: reusePreview);
         }
     }
 }

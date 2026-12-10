@@ -18,6 +18,7 @@ namespace RegimentsTacticalOrders
         private Color _arrowColor = Color.cyan;
 
         // 3D Keyhole / Hull-Down Firing Crest ring & HUD readout
+        private Material _crestMat;
         private LineRenderer _crestRingRenderer;
         private LineRenderer _crestThreatSightline;
         private KeyholeCrestResult _lastCrest;
@@ -84,7 +85,7 @@ namespace RegimentsTacticalOrders
         private void InitCrestVisualRenderers()
         {
             Shader sh = Shader.Find("Sprites/Default") ?? Shader.Find("UI/Default") ?? Shader.Find("Unlit/Transparent");
-            var mat = new Material(sh) { hideFlags = HideFlags.HideAndDontSave, renderQueue = 3100 };
+            _crestMat = new Material(sh) { hideFlags = HideFlags.HideAndDontSave, renderQueue = 3100 };
 
             var ringGo = new GameObject(GetType().Name + "_CrestRing");
             ringGo.transform.SetParent(transform, false);
@@ -94,7 +95,7 @@ namespace RegimentsTacticalOrders
             _crestRingRenderer.alignment = LineAlignment.View;
             _crestRingRenderer.shadowCastingMode = ShadowCastingMode.Off;
             _crestRingRenderer.receiveShadows = false;
-            _crestRingRenderer.sharedMaterial = mat;
+            _crestRingRenderer.sharedMaterial = _crestMat;
             _crestRingRenderer.widthMultiplier = 2.2f;
             _crestRingRenderer.positionCount = 32;
             _crestRingRenderer.enabled = false;
@@ -107,10 +108,17 @@ namespace RegimentsTacticalOrders
             _crestThreatSightline.alignment = LineAlignment.View;
             _crestThreatSightline.shadowCastingMode = ShadowCastingMode.Off;
             _crestThreatSightline.receiveShadows = false;
-            _crestThreatSightline.sharedMaterial = mat;
+            _crestThreatSightline.sharedMaterial = _crestMat;
             _crestThreatSightline.widthMultiplier = 1.2f;
             _crestThreatSightline.positionCount = 2;
             _crestThreatSightline.enabled = false;
+        }
+
+        protected override void OnDestroy()
+        {
+            if (_crestMat != null)
+                Destroy(_crestMat);
+            base.OnDestroy();
         }
 
         protected override void SceneUpdate()
@@ -253,6 +261,13 @@ namespace RegimentsTacticalOrders
     public class SpotAndPullBackUserAction : TacticalMoveUserActionBase
     {
         private static SpotAndPullBackUserAction _instance;
+        internal static SpotAndPullBackUserAction PeekInstance => _instance;
+
+        protected override void OnDestroy()
+        {
+            if (_instance == this) _instance = null;
+            base.OnDestroy();
+        }
 
         public new static SpotAndPullBackUserAction instance
         {
@@ -293,7 +308,14 @@ namespace RegimentsTacticalOrders
     public class ShootAndScootUserAction : TacticalMoveUserActionBase
     {
         private static ShootAndScootUserAction _instance;
+        internal static ShootAndScootUserAction PeekInstance => _instance;
         private ITargetable _clickedEnemy;
+
+        protected override void OnDestroy()
+        {
+            if (_instance == this) _instance = null;
+            base.OnDestroy();
+        }
 
         public new static ShootAndScootUserAction instance
         {
@@ -384,32 +406,24 @@ namespace RegimentsTacticalOrders
             if (SettingsManager.active?.controlsSettings != null && Input.GetKey(SettingsManager.active.controlsSettings.Hotkey_LOSTool))
                 return true;
 
-            var sp = SpotAndPullBackUserAction.instance;
+            var sp = SpotAndPullBackUserAction.PeekInstance;
             if (sp != null && sp.hasContext)
                 return true;
 
-            var ss = ShootAndScootUserAction.instance;
+            var ss = ShootAndScootUserAction.PeekInstance;
             if (ss != null && ss.hasContext)
                 return true;
 
-            var mm = MaskedMoveUserAction.instance;
+            var mm = MaskedMoveUserAction.PeekInstance;
             if (mm != null && mm.hasContext)
                 return true;
 
-            var bo = BoundingOverwatchUserAction.instance;
+            var bo = BoundingOverwatchUserAction.PeekInstance;
             if (bo != null && bo.hasContext)
                 return true;
 
-            var am = AttackMoveUserAction.instance;
-            if (am != null && am.hasContext)
-                return true;
-
-            var rv = ReverseMoveUserAction.instance;
-            if (rv != null && rv.hasContext)
-                return true;
-
-            var fm = FastMoveUserAction.instance;
-            if (fm != null && fm.hasContext)
+            var curCtx = InputStateController.active.currentContext;
+            if (curCtx is AttackMoveUserAction || curCtx is ReverseMoveUserAction || curCtx is FastMoveUserAction)
                 return true;
 
             return false;
@@ -484,8 +498,8 @@ namespace RegimentsTacticalOrders
 
                     LineRenderer lr = GetOrCreatePreviewLine(usedLines++);
                     Vector3 pPos = plt.GetPosition().PositiveY() + Vector3.up * 2.5f;
-                    Vector3 dest = MapHeightQueries.GetAlignedPosition(order.CurrentDestination, onlyPositive: true) + Vector3.up * 2.5f;
-                    Vector3 fb = MapHeightQueries.GetAlignedPosition(order.EstimatedFallbackPoint, onlyPositive: true) + Vector3.up * 2.5f;
+                    Vector3 dest = MapHeightQueries.GetCoarseAlignedPosition(order.CurrentDestination, onlyPositive: true) + Vector3.up * 2.5f;
+                    Vector3 fb = MapHeightQueries.GetCoarseAlignedPosition(order.EstimatedFallbackPoint, onlyPositive: true) + Vector3.up * 2.5f;
 
                     Color c = order.IsShootAndScoot
                         ? new Color(0.96f, 0.68f, 0.18f, order.IsPullingBack ? 0.78f : 0.48f)
@@ -547,90 +561,96 @@ namespace RegimentsTacticalOrders
 
             Camera cam = null;
             try { cam = CameraMarkerManager.GetCamera(eCameraMarkers.Main); } catch { }
-            if (cam == null) cam = Camera.main;
-            if (cam == null)
+            if ((object)cam == null) cam = Camera.main;
+            if ((object)cam == null)
                 return;
 
-            EnsureStyles();
-
-            // 1. Floating Keyhole / Firing Crest readout while aiming Spot & Pull Back (G) or Shoot & Scoot (Y)
-            TacticalMoveUserActionBase activeUa = null;
-            if (ShootAndScootUserAction.instance != null && ShootAndScootUserAction.instance.hasContext)
-                activeUa = ShootAndScootUserAction.instance;
-            else if (SpotAndPullBackUserAction.instance != null && SpotAndPullBackUserAction.instance.hasContext)
-                activeUa = SpotAndPullBackUserAction.instance;
-
-            if (activeUa != null && activeUa.ActiveCrestResult.found)
+            float scale = TacticalUiScaler.GetScale();
+            TacticalUiScaler.BeginScaledGui(out Matrix4x4 prevMatrix, out _, out _, out _);
+            try
             {
-                KeyholeCrestResult cr = activeUa.ActiveCrestResult;
-                Vector3 sp = cam.WorldToScreenPoint(cr.crestWorldPos + Vector3.up * 8f);
-                if (sp.z > 1f)
-                {
-                    bool safe = cr.rangeAdvantage > 0f;
-                    bool altHeld = Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt);
-                    string advText = safe
-                        ? $"<color=#6CE89E>✓ OUTRANGES {cr.threatName} (+{Mathf.RoundToInt(cr.rangeAdvantage)}m)</color>"
-                        : $"<color=#F2B84B>⚠ IN {cr.threatName} RANGE ({Mathf.RoundToInt(cr.rangeAdvantage)}m)</color>";
-                    string snapHint = altHeld
-                        ? "<color=#FFFFFF>[SNAPPED TO CREST]</color>"
-                        : "<color=#AAB4C2>[Hold ALT to Snap]</color>";
-                    string full = $"<b><color=#EEB75C>▲ FIRING CREST ({Mathf.RoundToInt(cr.distToThreat)}m)</color></b>  •  {advText}  {snapHint}";
+                EnsureStyles();
 
-                     DrawWorldPill(sp.x, Screen.height - sp.y - 26f, 410f, 22f, full);
-                }
-            }
+                // 1. Floating Keyhole / Firing Crest readout while aiming Spot & Pull Back (G) or Shoot & Scoot (Y)
+                TacticalMoveUserActionBase activeUa = null;
+                if (ShootAndScootUserAction.PeekInstance != null && ShootAndScootUserAction.PeekInstance.hasContext)
+                    activeUa = ShootAndScootUserAction.PeekInstance;
+                else if (SpotAndPullBackUserAction.PeekInstance != null && SpotAndPullBackUserAction.PeekInstance.hasContext)
+                    activeUa = SpotAndPullBackUserAction.PeekInstance;
 
-            // 1b. Floating Masked Move (J) exposure & detour readout while aiming MaskedMoveUserAction
-            if (MaskedMoveUserAction.instance != null
-                && MaskedMoveUserAction.instance.hasContext
-                && MaskedMoveUserAction.instance.ActivePreviewRoute.valid
-                && CursorData.active != null
-                && CursorData.active.isInPlayField)
-            {
-                MaskedRouteResult mr = MaskedMoveUserAction.instance.ActivePreviewRoute;
-                Vector3 sp = cam.WorldToScreenPoint(CursorData.active.terrainPosition + Vector3.up * 8f);
-                if (sp.z > 1f)
+                if (activeUa != null && activeUa.ActiveCrestResult.found)
                 {
-                    int detourExtra = Mathf.Max(0, Mathf.RoundToInt(mr.totalDistanceMeters - mr.straightDistanceMeters));
-                    bool altAttack = Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt);
-                    string expPart = mr.exposedDistanceMeters <= 12f
-                        ? $"<color=#6CE89E><b>✓ 100% MASKED</b></color> <color=#CFD6E0>(+{detourExtra}m detour, {mr.waypoints.Count} legs)</color>"
-                        : $"<color=#FF8478><b>⚠ {Mathf.RoundToInt(mr.exposedDistanceMeters)}m EXPOSED</b></color> <color=#CFD6E0>(+{detourExtra}m detour)</color>";
-                    string modePart = altAttack
-                        ? "<color=#F5BC54>[ALT: Attack-Move]</color>"
-                        : "<color=#AAB4C2>[Hold ALT = Attack-Move]</color>";
-                    DrawWorldPill(sp.x, Screen.height - sp.y - 30f, 430f, 22f, $"{expPart}  •  {modePart}");
-                }
-            }
-
-            // 2. Floating order status pill on selected platoons executing tactical orders
-            if (Plugin.ShowActiveOrderHUD == null || Plugin.ShowActiveOrderHUD.Value)
-            {
-                var sel = GameQueries.activePlayer?.selection?.list;
-                if (sel != null)
-                {
-                    for (int i = 0; i < sel.Count && i < 6; i++)
+                    KeyholeCrestResult cr = activeUa.ActiveCrestResult;
+                    if (TacticalUiScaler.TryProjectWorldToScaledGui(cam, cr.crestWorldPos + Vector3.up * 8f, scale, out Vector2 gp))
                     {
-                        PlatoonCore plt = sel[i];
-                        if (plt == null || !plt.isNotNull)
-                            continue;
-                        if (!ActiveTacticalOrderRegistry.TryGet(plt, out var order))
-                            continue;
+                        bool safe = cr.rangeAdvantage > 0f;
+                        bool altHeld = Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt);
+                        string advText = safe
+                            ? $"<color=#6CE89E>✓ OUTRANGES {cr.threatName} (+{Mathf.RoundToInt(cr.rangeAdvantage)}m)</color>"
+                            : $"<color=#F2B84B>⚠ IN {cr.threatName} RANGE ({Mathf.RoundToInt(cr.rangeAdvantage)}m)</color>";
+                        string snapHint = altHeld
+                            ? "<color=#FFFFFF>[SNAPPED TO CREST]</color>"
+                            : "<color=#AAB4C2>[Hold ALT to Snap]</color>";
+                        string full = $"<b><color=#EEB75C>▲ FIRING CREST ({Mathf.RoundToInt(cr.distToThreat)}m)</color></b>  •  {advText}  {snapHint}";
 
-                        Vector3 sp = cam.WorldToScreenPoint(plt.GetPosition().PositiveY() + Vector3.up * 14f);
-                        if (sp.z > 1f)
+                        DrawWorldPill(gp.x, gp.y - 26f, 416f, 22f, full, nudgeDownward: false);
+                    }
+                }
+
+                // 1b. Floating Masked Move (J) exposure & detour readout while aiming MaskedMoveUserAction
+                if (MaskedMoveUserAction.PeekInstance != null
+                    && MaskedMoveUserAction.PeekInstance.hasContext
+                    && MaskedMoveUserAction.PeekInstance.ActivePreviewRoute.valid
+                    && CursorData.active != null
+                    && CursorData.active.isInPlayField)
+                {
+                    MaskedRouteResult mr = MaskedMoveUserAction.PeekInstance.ActivePreviewRoute;
+                    if (TacticalUiScaler.TryProjectWorldToScaledGui(cam, CursorData.active.terrainPosition + Vector3.up * 8f, scale, out Vector2 gp))
+                    {
+                        int detourExtra = Mathf.Max(0, Mathf.RoundToInt(mr.totalDistanceMeters - mr.straightDistanceMeters));
+                        bool altAttack = Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt);
+                        string expPart = mr.exposedDistanceMeters <= 12f
+                            ? $"<color=#6CE89E><b>✓ 100% MASKED</b></color> <color=#CFD6E0>(+{detourExtra}m detour, {mr.waypoints.Count} legs)</color>"
+                            : $"<color=#FF8478><b>⚠ {Mathf.RoundToInt(mr.exposedDistanceMeters)}m EXPOSED</b></color> <color=#CFD6E0>(+{detourExtra}m detour)</color>";
+                        string modePart = altAttack
+                            ? "<color=#F5BC54>[ALT: Attack-Move]</color>"
+                            : "<color=#AAB4C2>[Hold ALT = Attack-Move]</color>";
+                        DrawWorldPill(gp.x, gp.y - 30f, 436f, 22f, $"{expPart}  •  {modePart}", nudgeDownward: false);
+                    }
+                }
+
+                // 2. Floating order status pill on selected platoons executing tactical orders (anti-overlap stacked!)
+                if (Plugin.ShowActiveOrderHUD == null || Plugin.ShowActiveOrderHUD.Value)
+                {
+                    var sel = GameQueries.activePlayer?.selection?.list;
+                    if (sel != null)
+                    {
+                        for (int i = 0; i < sel.Count && i < 6; i++)
                         {
-                            string col = order.IsShootAndScoot ? "#F5BC54" : "#6CCDF5";
-                            DrawWorldPill(sp.x, Screen.height - sp.y + 18f, 174f, 19f, $"<color={col}><b>{order.StatusBadgeText}</b></color>");
+                            PlatoonCore plt = sel[i];
+                            if ((object)plt == null || !plt.isNotNull)
+                                continue;
+                            if (!ActiveTacticalOrderRegistry.TryGet(plt, out var order))
+                                continue;
+
+                            if (TacticalUiScaler.TryProjectWorldToScaledGui(cam, plt.GetPosition().PositiveY() + Vector3.up * 14f, scale, out Vector2 gp))
+                            {
+                                string col = order.IsShootAndScoot ? "#F5BC54" : "#6CCDF5";
+                                DrawWorldPill(gp.x, gp.y + 18f, 182f, 20f, $"<color={col}><b>{order.StatusBadgeText}</b></color>", nudgeDownward: true);
+                            }
                         }
                     }
                 }
             }
+            finally
+            {
+                GUI.matrix = prevMatrix;
+            }
         }
 
-        private void DrawWorldPill(float centerX, float topY, float w, float h, string richText)
+        private void DrawWorldPill(float centerX, float topY, float w, float h, string richText, bool nudgeDownward)
         {
-            Rect r = new Rect(centerX - w * 0.5f, topY, w, h);
+            Rect r = TacticalUiScaler.ResolveNonOverlappingWorldPillRect(new Rect(centerX - w * 0.5f, topY, w, h), nudgeDownward);
             GUI.DrawTexture(r, _badgeBgTex);
             GUI.DrawTexture(new Rect(r.x, r.y, r.width, 1f), _badgeBorderTex);
             GUI.DrawTexture(new Rect(r.x, r.yMax - 1f, r.width, 1f), _badgeBorderTex);

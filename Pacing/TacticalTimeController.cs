@@ -33,9 +33,15 @@ namespace RegimentsTacticalOrders
         // Ambush Auto-Slow state (tracked strictly on Time.unscaledTime)
         private bool _autoSlowActive;
         private float _preAutoSlowSpeed = 1f;
+        private float _appliedAutoSlowScale = 0.5f;
         private float _autoSlowExpireUnscaledTime;
         private float _lastAutoSlowTriggerUnscaledTime = -999f;
         private string _autoSlowBannerMessage = "";
+        private int _cachedBannerTenths = -1;
+        private string _cachedFullBannerRichText = "";
+
+        internal static bool IsAmbushAutoSlowBannerVisible =>
+            _instance != null && _instance._autoSlowActive && !string.IsNullOrEmpty(_instance._autoSlowBannerMessage);
 
         private GUIStyle _toastStyle;
         private Texture2D _toastBgTex;
@@ -165,11 +171,8 @@ namespace RegimentsTacticalOrders
                 EndAutoSlowAndRestoreSpeed();
             }
 
-            // 2. Keyboard speed controls (only when normal gameplay input is active)
-            if (InputStateController.active == null || InputStateController.active.isInputDisabled || !InputStateController.active.isNormal)
-                return;
-
-            if (TacticalEventBus.IsAnyModifierHeld())
+            // 2. Keyboard speed controls (only when normal tactical gameplay input is active and no modifiers including Shift are held)
+            if (!TacticalEventBus.IsTacticalGameplayInputAllowed() || TacticalEventBus.IsAnyModifierIncludingShiftHeld())
                 return;
 
             KeyCode slowerKey = Plugin.SpeedDownHotkey != null ? Plugin.SpeedDownHotkey.Value : KeyCode.LeftBracket;
@@ -223,9 +226,30 @@ namespace RegimentsTacticalOrders
 
             if (isPaused)
             {
-                // Unpause onto the stepped or current index
-                int nextIdx = delta > 0 ? Mathf.Clamp(curIdx, 0, arr.Length - 1) : 0;
-                ApplySpeedByIndex(arr, nextIdx, unpauseIfPaused: true);
+                // Speed Down ([) while paused stays paused! Speed Up (]) unpauses onto current or minimum ladder speed (matching vanilla > button).
+                if (delta > 0)
+                {
+                    int nextIdx = Mathf.Clamp(curIdx, 0, arr.Length - 1);
+                    ApplySpeedByIndex(arr, nextIdx, unpauseIfPaused: true);
+                }
+                return;
+            }
+
+            if (delta < 0 && curIdx == 0 && PauseManager.active != null)
+            {
+                // Stepping down below minimum speed pauses the battle (matching vanilla TimeScalePanel.LessButtonClickHandler 1:1)
+                _suppressManualOverrideCancel = true;
+                try
+                {
+                    PauseManager.active.Pause();
+                    IndexField.SetValue(_activePanel, -1);
+                    if (_activePanel.value != null)
+                        _activePanel.value.text = "---";
+                }
+                finally
+                {
+                    _suppressManualOverrideCancel = false;
+                }
                 return;
             }
 
@@ -317,7 +341,7 @@ namespace RegimentsTacticalOrders
                 return;
             }
 
-            if (plt == null || !plt.isNotNull || TimeScaleController.active == null)
+            if (plt == null || !plt.isNotNull || TimeScaleController.active == null || !TacticalEventBus.IsTacticalGameplayInputAllowed())
                 return;
 
             // Never override manual Pause!
@@ -346,6 +370,7 @@ namespace RegimentsTacticalOrders
             if (!_autoSlowActive)
             {
                 _preAutoSlowSpeed = currentScale;
+                _appliedAutoSlowScale = arr[slowIdx];
                 _autoSlowActive = true;
                 _lastAutoSlowTriggerUnscaledTime = now;
                 ApplySpeedByIndex(arr, slowIdx, unpauseIfPaused: false);
@@ -353,15 +378,21 @@ namespace RegimentsTacticalOrders
 
             _autoSlowExpireUnscaledTime = now + 6.0f;
             _autoSlowBannerMessage = $"⏱ AUTO-SLOW (x{arr[slowIdx]:0.00}) — {summary}";
+            _cachedBannerTenths = -1;
         }
 
         private void EndAutoSlowAndRestoreSpeed()
         {
             _autoSlowActive = false;
             _autoSlowBannerMessage = "";
+            _cachedBannerTenths = -1;
 
             EnsureActivePanelFound();
             if (_activePanel == null || TimeScaleController.active == null || !(ValuesField?.GetValue(_activePanel) is float[] arr) || arr.Length == 0)
+                return;
+
+            // Only restore if customTimeScale wasn't changed externally (e.g. F2 TimeScaleUserAction or mission script)
+            if (!Mathf.Approximately(TimeScaleController.active.customTimeScale, _appliedAutoSlowScale))
                 return;
 
             int restoreIdx = FindClosestIndex(arr, Mathf.Max(1f, _preAutoSlowSpeed));
@@ -376,16 +407,32 @@ namespace RegimentsTacticalOrders
             if (!GameQueries.isInScene || Event.current.type != EventType.Repaint || !TacticalEventBus.IsMainHudVisible())
                 return;
 
-            EnsureStyles();
-            float rem = Mathf.Max(0f, _autoSlowExpireUnscaledTime - Time.unscaledTime);
-            float w = 390f;
-            float h = 24f;
-            Rect r = new Rect((Screen.width - w) * 0.5f, 52f, w, h);
+            TacticalUiScaler.BeginScaledGui(out Matrix4x4 prevMatrix, out _, out float vw, out _);
+            try
+            {
+                EnsureStyles();
+                float rem = Mathf.Max(0f, _autoSlowExpireUnscaledTime - Time.unscaledTime);
+                int tenths = Mathf.RoundToInt(rem * 10f);
+                if (tenths != _cachedBannerTenths)
+                {
+                    _cachedBannerTenths = tenths;
+                    _cachedFullBannerRichText = $"<color=#F2B84B><b>{_autoSlowBannerMessage}</b></color>  <color=#AAB4C2>({tenths * 0.1f:F1}s)</color>";
+                }
 
-            GUI.DrawTexture(r, _toastBgTex);
-            GUI.DrawTexture(new Rect(r.x, r.y, r.width, 1.5f), _toastBorderTex);
-            GUI.DrawTexture(new Rect(r.x, r.yMax - 1f, r.width, 1f), _toastBorderTex);
-            GUI.Label(r, $"<color=#F2B84B><b>{_autoSlowBannerMessage}</b></color>  <color=#AAB4C2>({rem:F1}s)</color>", _toastStyle);
+                float w = 420f;
+                float h = 24f;
+                float y = TacticalUiScaler.GetTopCenterToastY(isRefitToast: false);
+                Rect r = new Rect((vw - w) * 0.5f, y, w, h);
+
+                GUI.DrawTexture(r, _toastBgTex);
+                GUI.DrawTexture(new Rect(r.x, r.y, r.width, 1.5f), _toastBorderTex);
+                GUI.DrawTexture(new Rect(r.x, r.yMax - 1f, r.width, 1f), _toastBorderTex);
+                GUI.Label(r, _cachedFullBannerRichText, _toastStyle);
+            }
+            finally
+            {
+                GUI.matrix = prevMatrix;
+            }
         }
 
         private void EnsureStyles()

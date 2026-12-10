@@ -24,14 +24,18 @@ namespace RegimentsTacticalOrders
     {
         private static readonly float[] AngleOffsets = { 0f, 20f, -20f, 40f, -40f, 65f, -65f };
         private static readonly float[] DistScales = { 1.0f, 0.8f, 0.6f, 0.4f };
+        private static readonly float[] TopographicAlongFracs = { 0.72f, 0.86f, 1.00f, 1.12f };
+        private static readonly float[] TopographicLatOffsets = { 0f, -45f, 45f };
 
         public static bool HasAnySpottedEnemy(PlatoonCore platoon)
         {
-            if (platoon == null || platoon.vision == null || platoon.vision.platoonSensor == null)
+            var reportList = platoon?.vision?.platoonSensor?.reportList;
+            if (reportList == null)
                 return false;
 
-            foreach (VisibilityReport report in platoon.vision.platoonSensor.reports.Values)
+            for (int i = 0; i < reportList.Count; i++)
             {
+                VisibilityReport report = reportList[i];
                 if (report == null || report.visEnt == null)
                     continue;
 
@@ -54,11 +58,13 @@ namespace RegimentsTacticalOrders
         public static void FillSpottedEnemies(PlatoonCore platoon, List<ITargetable> buffer)
         {
             buffer.Clear();
-            if (platoon == null || platoon.vision == null || platoon.vision.platoonSensor == null)
+            var reportList = platoon?.vision?.platoonSensor?.reportList;
+            if (reportList == null)
                 return;
 
-            foreach (VisibilityReport report in platoon.vision.platoonSensor.reports.Values)
+            for (int i = 0; i < reportList.Count; i++)
             {
+                VisibilityReport report = reportList[i];
                 if (report == null || report.visEnt == null)
                     continue;
 
@@ -265,7 +271,7 @@ namespace RegimentsTacticalOrders
                 if (!LOSCastUtils.IsInBounds(sampleXZ, playBounds))
                     continue;
 
-                float groundY = MapHeightQueries.GetHeightAt(sampleXZ, onlyPositive: true);
+                float groundY = MapHeightQueries.GetCoarseHeightAt(sampleXZ, onlyPositive: true);
                 Vector3 candidateGround = new Vector3(sampleXZ.x, groundY, sampleXZ.z);
                 Vector3 candidateEye = candidateGround + Vector3.up * ourEyeH;
 
@@ -298,7 +304,7 @@ namespace RegimentsTacticalOrders
                     for (int b = 0; b < 3; b++)
                     {
                         Vector3 midXZ = 0.5f * (prevXZ + sampleXZ);
-                        float midY = MapHeightQueries.GetHeightAt(midXZ, onlyPositive: true);
+                        float midY = MapHeightQueries.GetCoarseHeightAt(midXZ, onlyPositive: true);
                         Vector3 midEye = new Vector3(midXZ.x, midY + ourEyeH, midXZ.z);
                         float midDist = Vector3.Distance(midEye, enemyEye);
                         bool midOk = false;
@@ -353,7 +359,7 @@ namespace RegimentsTacticalOrders
             Vector3 nominalBoundEnd,
             Vector3 advanceDirXZ)
         {
-            Vector3 fallback = MapHeightQueries.GetAlignedPosition(nominalBoundEnd, onlyPositive: true);
+            Vector3 fallback = MapHeightQueries.GetCoarseAlignedPosition(nominalBoundEnd, onlyPositive: true);
             if (LOSMap.active == null || !LOSMap.active.mapData.map.IsCreated)
                 return fallback;
 
@@ -377,39 +383,35 @@ namespace RegimentsTacticalOrders
             if (legLen < 80f)
                 return fallback;
 
-            float[] alongFracs = { 0.72f, 0.86f, 1.00f, 1.12f };
-            float[] latOffsets = { 0f, -45f, 45f };
-
             Vector3 bestPos = fallback;
             float bestScore = float.NegativeInfinity;
+            Vector3 secondPos = fallback;
+            float secondScore = float.NegativeInfinity;
 
-            for (int ai = 0; ai < alongFracs.Length; ai++)
+            for (int ai = 0; ai < TopographicAlongFracs.Length; ai++)
             {
-                Vector3 baseAlong = legStart + advanceDirXZ * (legLen * alongFracs[ai]);
-                for (int li = 0; li < latOffsets.Length; li++)
+                Vector3 baseAlong = legStart + advanceDirXZ * (legLen * TopographicAlongFracs[ai]);
+                for (int li = 0; li < TopographicLatOffsets.Length; li++)
                 {
                     Vector3 candXZ = new Vector3(
-                        baseAlong.x + rightXZ.x * latOffsets[li],
+                        baseAlong.x + rightXZ.x * TopographicLatOffsets[li],
                         0f,
-                        baseAlong.z + rightXZ.z * latOffsets[li]);
+                        baseAlong.z + rightXZ.z * TopographicLatOffsets[li]);
 
                     if (!LOSCastUtils.IsInBounds(candXZ, playBounds))
                         continue;
 
-                    Vector3 candWorld = MapHeightQueries.GetAlignedPosition(candXZ, onlyPositive: true);
-                    if (samplePlatoon != null && !samplePlatoon.parameters.isHelicopter && samplePlatoon.path != null && !samplePlatoon.path.IsReachable(candWorld))
-                        continue;
+                    // O(1) MapHeightArray height queries (0 PhysX raycasts!)
+                    float hHere = MapHeightQueries.GetCoarseHeightAt(candXZ, onlyPositive: true);
+                    Vector3 candWorld = new Vector3(candXZ.x, hHere, candXZ.z);
 
-                    // Compare elevation against terrain 250m & 550m further ahead along advance axis
                     Vector3 probeNearXZ = candXZ + advanceDirXZ * 260f;
                     Vector3 probeFarXZ = candXZ + advanceDirXZ * 620f;
-                    float hHere = candWorld.y;
                     float hAhead = LOSCastUtils.IsInBounds(probeNearXZ, playBounds)
-                        ? MapHeightQueries.GetHeightAt(probeNearXZ, onlyPositive: true)
+                        ? MapHeightQueries.GetCoarseHeightAt(probeNearXZ, onlyPositive: true)
                         : hHere;
                     float prominence = hHere - hAhead;
 
-                    // Score forward sightline reach up to 950m along advanceDirXZ
                     float forwardReach = 250f;
                     if (LOSCastUtils.IsInBounds(probeFarXZ, playBounds))
                     {
@@ -419,7 +421,7 @@ namespace RegimentsTacticalOrders
                         Vector3 target900XZ = candXZ + advanceDirXZ * 900f;
                         if (!LOSCastUtils.IsInBounds(target900XZ, playBounds))
                             target900XZ = probeFarXZ;
-                        float hTgt = MapHeightQueries.GetHeightAt(target900XZ, onlyPositive: true);
+                        float hTgt = MapHeightQueries.GetCoarseHeightAt(target900XZ, onlyPositive: true);
                         mapData.SampleCell(target900XZ, 2f, out int tLev, out _);
                         Vector3 eyeTo = new Vector3(target900XZ.x, Mathf.Max(hTgt, Mathf.Max(0, tLev) * 5f) + 6f, target900XZ.z);
 
@@ -428,7 +430,6 @@ namespace RegimentsTacticalOrders
                         forwardReach = Vector3.Distance(candXZ, new Vector3(cast.stopPos.x, 0f, cast.stopPos.z));
                     }
 
-                    // Cover edge bonus (standing in Forest/Urban while maintaining >= 450m forward sightline!)
                     float coverBonus = 0f;
                     if (mobMap != null)
                     {
@@ -437,15 +438,32 @@ namespace RegimentsTacticalOrders
                             coverBonus = 38f;
                     }
 
-                    float distPenalty = Mathf.Abs(alongFracs[ai] - 1.0f) * 35f + Mathf.Abs(latOffsets[li]) * 0.15f;
+                    float distPenalty = Mathf.Abs(TopographicAlongFracs[ai] - 1.0f) * 35f + Mathf.Abs(TopographicLatOffsets[li]) * 0.15f;
                     float score = prominence * 3.2f + forwardReach * 0.11f + coverBonus - distPenalty;
 
                     if (score > bestScore)
                     {
+                        secondScore = bestScore;
+                        secondPos = bestPos;
                         bestScore = score;
                         bestPos = candWorld;
                     }
+                    else if (score > secondScore)
+                    {
+                        secondScore = score;
+                        secondPos = candWorld;
+                    }
                 }
+            }
+
+            // Only run UNavPathfinder.IsReachable on the top candidate (fallback to 2nd best if blocked -> cuts 12 A* pathfinds down to 1!)
+            if (samplePlatoon != null && !samplePlatoon.parameters.isHelicopter && samplePlatoon.path != null)
+            {
+                if (samplePlatoon.path.IsReachable(bestPos))
+                    return bestPos;
+                if (secondScore > float.NegativeInfinity && samplePlatoon.path.IsReachable(secondPos))
+                    return secondPos;
+                return fallback;
             }
 
             return bestPos;

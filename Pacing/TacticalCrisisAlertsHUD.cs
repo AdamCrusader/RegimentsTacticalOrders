@@ -142,11 +142,11 @@ namespace RegimentsTacticalOrders
             _containerRect = containerGo.GetComponent<RectTransform>();
             _containerRect.SetParent(canvasRoot, false);
 
-            // Upper-left HUD stack below top resource/objective bar
+            // Upper-left HUD corridor immediately right of MissionTasksPanel & EventCardCounter (zero objective overlap!)
             _containerRect.anchorMin = new Vector2(0f, 1f);
             _containerRect.anchorMax = new Vector2(0f, 1f);
             _containerRect.pivot = new Vector2(0f, 1f);
-            _containerRect.anchoredPosition = new Vector2(18f, -118f);
+            _containerRect.anchoredPosition = new Vector2(298f, -48f);
             _containerRect.sizeDelta = new Vector2(276f, MaxVisiblePills * 38f);
 
             for (int i = 0; i < MaxVisiblePills; i++)
@@ -265,9 +265,9 @@ namespace RegimentsTacticalOrders
                     EnsureBuiltUnderCanvas(canvas.rootCanvas.transform);
             }
 
-            // Jump-to-latest-crisis hotkey (` Backquote by default)
+            // Jump-to-latest-crisis hotkey (` Backquote by default; Shift + ` preserves unit selection)
             if (Plugin.EnableCrisisAlerts != null && Plugin.EnableCrisisAlerts.Value
-                && InputStateController.active != null && !InputStateController.active.isInputDisabled
+                && TacticalEventBus.IsTacticalGameplayInputAllowed()
                 && !TacticalEventBus.IsAnyModifierHeld())
             {
                 KeyCode jumpKey = Plugin.CrisisJumpHotkey != null ? Plugin.CrisisJumpHotkey.Value : KeyCode.BackQuote;

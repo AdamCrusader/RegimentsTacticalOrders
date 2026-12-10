@@ -532,6 +532,14 @@ namespace RegimentsTacticalOrders
         private string _cachedTitleKill;
         private string _cachedTitleCombined;
 
+        private readonly System.Diagnostics.Stopwatch _swBgTotal = new System.Diagnostics.Stopwatch();
+        private readonly System.Diagnostics.Stopwatch _swBgEval = new System.Diagnostics.Stopwatch();
+        private readonly System.Diagnostics.Stopwatch _swBgGeom = new System.Diagnostics.Stopwatch();
+        private readonly System.Diagnostics.Stopwatch _swMainUpload = new System.Diagnostics.Stopwatch();
+        private float[] _exactHeightsScratch;
+
+        internal bool IsTopBannerCollapsed => !(_showOptionsPanel || (Time.unscaledTime - _modeSwitchUnscaledTime < 4.5f) || _isBannerHovered);
+
         private const string LegendBlind = "<color=#CFD6E0>Clear = Unshaded</color>   •   <color=#E0B454>Amber Dash = Stealth Cover</color>   •   <color=#6EAEE8>Blue Solid = Sight Frontier</color>";
         private const string LegendKill = "<color=#CFD6E0>Safe Defilade = Unshaded</color>   •   <color=#DE4A46>Red Solid = Kill-Zone</color>   •   <color=#E08638>Orange Dash = Enemy Sightline</color>";
         private const string LegendCombined = "<color=#CFD6E0>Safe = Unshaded</color>   •   <color=#DE4A46>Red = Kill-Zone</color>   •   <color=#E0B454>Amber = Stealth Cover</color>   •   <color=#6EAEE8>Blue = Sight Frontier</color>";
@@ -560,7 +568,22 @@ namespace RegimentsTacticalOrders
 
             InitializeMaterialsAndProceduralTextures();
             ApplyQualityPresetIfNeeded(force: true);
+            TacticalEventBus.EnsureInitialized();
+            TacticalEventBus.BattleSceneUnloading += OnBattleSceneUnloading;
             TacticalOrderWorldHUD.EnsureInstance();
+        }
+
+        private void OnBattleSceneUnloading()
+        {
+            // Synchronously drain background worker threads BEFORE LOSMap disposes its NativeArray<byte>!
+            WaitForBackgroundWorker();
+            _gridInitialized = false;
+            _hasValidEvaluatedField = false;
+            _isPeekingHold = false;
+            _holdKeyPending = false;
+            _showOptionsPanel = false;
+            UpdateOptionsRaycastShield(false, default);
+            SetRenderersVisible(false);
         }
 
         private void InitializeMaterialsAndProceduralTextures()
@@ -852,6 +875,7 @@ namespace RegimentsTacticalOrders
 
         private void OnDestroy()
         {
+            TacticalEventBus.BattleSceneUnloading -= OnBattleSceneUnloading;
             WaitForBackgroundWorker();
             _workerPool?.Dispose();
             _workerPool = null;
@@ -901,22 +925,25 @@ namespace RegimentsTacticalOrders
 
         public void SetMode(eTacticalOverlayMode mode)
         {
-            WaitForBackgroundWorker();
-            ApplyQualityPresetIfNeeded();
-
-            CurrentMode = mode;
-            if (mode != eTacticalOverlayMode.Off && !_isPeekingHold)
+            if (mode == eTacticalOverlayMode.Off)
             {
-                _lastNonOffMode = mode;
-            }
-            _modeSwitchUnscaledTime = Time.unscaledTime;
-
-            if (CurrentMode == eTacticalOverlayMode.Off)
-            {
+                // Do NOT block main thread waiting for an in-flight background worker when turning Off / releasing Peek!
+                CurrentMode = eTacticalOverlayMode.Off;
+                _modeSwitchUnscaledTime = Time.unscaledTime;
                 SetRenderersVisible(false);
                 Plugin.DebugLog("Tactical Vision Overlay: OFF");
                 return;
             }
+
+            WaitForBackgroundWorker();
+            ApplyQualityPresetIfNeeded();
+
+            CurrentMode = mode;
+            if (!_isPeekingHold)
+            {
+                _lastNonOffMode = mode;
+            }
+            _modeSwitchUnscaledTime = Time.unscaledTime;
 
             if (!_gridInitialized)
             {
@@ -1000,7 +1027,18 @@ namespace RegimentsTacticalOrders
 
         private void HandleHotkeysAndHoldToPeek()
         {
-            if (InputStateController.active.isInputDisabled)
+            if (!TacticalEventBus.IsOverlayHotkeyInputAllowed())
+            {
+                _holdKeyPending = false;
+                if (_isPeekingHold)
+                {
+                    _isPeekingHold = false;
+                    SetMode(eTacticalOverlayMode.Off);
+                }
+                return;
+            }
+
+            if (TacticalEventBus.IsAnyModifierHeld())
             {
                 _holdKeyPending = false;
                 return;
@@ -1010,7 +1048,7 @@ namespace RegimentsTacticalOrders
             KeyCode cycleKey = Plugin.VisionOverlayHotkey != null ? Plugin.VisionOverlayHotkey.Value : KeyCode.U;
             KeyCode optKey = Plugin.VisionOverlayOptionsHotkey != null ? Plugin.VisionOverlayOptionsHotkey.Value : KeyCode.F8;
 
-            if (optKey != KeyCode.None && Input.GetKeyDown(optKey))
+            if (optKey != KeyCode.None && !shiftHeld && Input.GetKeyDown(optKey))
             {
                 ToggleOptionsPanel();
                 return;
@@ -1097,6 +1135,11 @@ namespace RegimentsTacticalOrders
         {
             if (CurrentMode == eTacticalOverlayMode.Off || !GameQueries.isInScene || !TacticalEventBus.IsWorldGuiVisible())
             {
+                // Discard any completed background job cleanly without uploading while Off/Hidden
+                if (_workerPool != null && !_workerPool.IsJobRunning && _workerPool.IsJobReadyToCommit)
+                {
+                    _workerPool.AcknowledgeCommit();
+                }
                 SetRenderersVisible(false);
                 return;
             }
@@ -1137,10 +1180,10 @@ namespace RegimentsTacticalOrders
                     else
                     {
                         _hasValidEvaluatedField = true;
-                        var swUp = System.Diagnostics.Stopwatch.StartNew();
+                        _swMainUpload.Restart();
                         CommitGeometryToUnityMainThread();
-                        swUp.Stop();
-                        _lastMainUploadMs = swUp.Elapsed.TotalMilliseconds;
+                        _swMainUpload.Stop();
+                        _lastMainUploadMs = _swMainUpload.Elapsed.TotalMilliseconds;
                     }
 
                     _lastScanFinishRealtime = Time.unscaledTime;
@@ -1398,9 +1441,8 @@ namespace RegimentsTacticalOrders
 
         private void RunFullPipelineOffThread()
         {
-            var swTotal = System.Diagnostics.Stopwatch.StartNew();
-
-            var swEval = System.Diagnostics.Stopwatch.StartNew();
+            _swBgTotal.Restart();
+            _swBgEval.Restart();
             if (!_bgSkipLosEval)
             {
                 BinUnitsIntoMacroBlocksOffThread(_bgJobMode);
@@ -1411,16 +1453,16 @@ namespace RegimentsTacticalOrders
             {
                 SmoothAllFieldsOffThread(_bgJobMode, _bgJobStyle);
             }
-            swEval.Stop();
-            _lastEvalMs = swEval.Elapsed.TotalMilliseconds;
+            _swBgEval.Stop();
+            _lastEvalMs = _swBgEval.Elapsed.TotalMilliseconds;
 
-            var swGeom = System.Diagnostics.Stopwatch.StartNew();
+            _swBgGeom.Restart();
             ExtractAllVectorLayersOffThread();
-            swGeom.Stop();
-            _lastGeomMs = swGeom.Elapsed.TotalMilliseconds;
+            _swBgGeom.Stop();
+            _lastGeomMs = _swBgGeom.Elapsed.TotalMilliseconds;
 
-            swTotal.Stop();
-            _lastBgComputeMs = swTotal.Elapsed.TotalMilliseconds;
+            _swBgTotal.Stop();
+            _lastBgComputeMs = _swBgTotal.Elapsed.TotalMilliseconds;
         }
 
         private bool TryBuildFixedWorldGrid()
@@ -1439,8 +1481,11 @@ namespace RegimentsTacticalOrders
             int quads = _heightGridQuads;
             int vertsSide = _heightGridSide;
             int vertCount = vertsSide * vertsSide;
-            var exactHeights = new float[vertCount];
-            _liftedTerrainHeights = new float[vertCount];
+            if (_exactHeightsScratch == null || _exactHeightsScratch.Length != vertCount)
+                _exactHeightsScratch = new float[vertCount];
+            if (_liftedTerrainHeights == null || _liftedTerrainHeights.Length != vertCount)
+                _liftedTerrainHeights = new float[vertCount];
+            float[] exactHeights = _exactHeightsScratch;
 
             float minX = _playBounds.min.x;
             float maxX = _playBounds.max.x;
@@ -1460,7 +1505,8 @@ namespace RegimentsTacticalOrders
                     float ux = x * invQuads;
                     float wx = minX + (maxX - minX) * ux;
                     float clampedX = Mathf.Clamp(wx, minX + 2f, maxX - 2f);
-                    exactHeights[row + x] = MapHeightQueries.GetHeightAt(new Vector3(clampedX, 0f, clampedZ), onlyPositive: true);
+                    // O(1) MapHeightArray lookup instead of 37,249 synchronous PhysX GroundUnitCasts (<0.6ms vs 60ms!)
+                    exactHeights[row + x] = MapHeightQueries.GetCoarseHeightAt(new Vector3(clampedX, 0f, clampedZ), onlyPositive: true);
                 }
             }
 
@@ -1499,25 +1545,36 @@ namespace RegimentsTacticalOrders
 
             int fRes = _fieldRes;
             _fieldCount = fRes * fRes;
-            _fieldEyePoints = new Vector3[_fieldCount];
-            _fieldCoverTypes = new byte[_fieldCount];
+            if (_rawClear == null || _rawClear.Length != _fieldCount)
+            {
+                _fieldEyePoints = new Vector3[_fieldCount];
+                _fieldCoverTypes = new byte[_fieldCount];
 
-            _rawClear = new float[_fieldCount];
-            _rawAmbush = new float[_fieldCount];
-            _rawKill = new float[_fieldCount];
-            _rawWatch = new float[_fieldCount];
-            _rawFriendDist = new float[_fieldCount];
+                _rawClear = new float[_fieldCount];
+                _rawAmbush = new float[_fieldCount];
+                _rawKill = new float[_fieldCount];
+                _rawWatch = new float[_fieldCount];
+                _rawFriendDist = new float[_fieldCount];
 
-            _smoothClear = new float[_fieldCount];
-            _smoothAmbush = new float[_fieldCount];
-            _smoothKill = new float[_fieldCount];
-            _smoothWatch = new float[_fieldCount];
-            _blurScratch = new float[_fieldCount];
+                _smoothClear = new float[_fieldCount];
+                _smoothAmbush = new float[_fieldCount];
+                _smoothKill = new float[_fieldCount];
+                _smoothWatch = new float[_fieldCount];
+                _blurScratch = new float[_fieldCount];
 
-            _effBlindField = new float[_fieldCount];
-            _effAmbushField = new float[_fieldCount];
-            _effKillField = new float[_fieldCount];
-            _effWatchField = new float[_fieldCount];
+                _effBlindField = new float[_fieldCount];
+                _effAmbushField = new float[_fieldCount];
+                _effKillField = new float[_fieldCount];
+                _effWatchField = new float[_fieldCount];
+            }
+            else
+            {
+                Array.Clear(_rawClear, 0, _fieldCount);
+                Array.Clear(_rawAmbush, 0, _fieldCount);
+                Array.Clear(_rawKill, 0, _fieldCount);
+                Array.Clear(_rawWatch, 0, _fieldCount);
+                Array.Clear(_rawFriendDist, 0, _fieldCount);
+            }
 
             float invFResM1 = 1f / (fRes - 1);
             for (int z = 0; z < fRes; z++)
@@ -3304,105 +3361,119 @@ namespace RegimentsTacticalOrders
 
         private void OnGUI()
         {
-            if (!GameQueries.isInScene || !TacticalEventBus.IsMainHudVisible())
+            if (!GameQueries.isInScene || !TacticalEventBus.IsMainHudVisible()
+                || (InputStateController.active != null && InputStateController.active.isInputDisabled))
             {
                 UpdateOptionsRaycastShield(false, default);
                 return;
             }
 
-            if (InputStateController.active != null && InputStateController.active.isInputDisabled)
-                return;
-
             if (CurrentMode == eTacticalOverlayMode.Off && !_showOptionsPanel)
+            {
+                UpdateOptionsRaycastShield(false, default);
                 return;
+            }
+
+            float uiScale = TacticalUiScaler.GetScale();
+            float vw = Screen.width / uiScale;
+            float vh = Screen.height / uiScale;
 
             float fullW = 700f;
             float compactW = 360f;
-            float bannerY = 66f;
+            float bannerY = 70f;
 
-            Vector2 guiMouse = new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y);
-            Rect hoverZone = new Rect((Screen.width - fullW) * 0.5f, bannerY - 4f, fullW, 48f);
+            Vector2 guiMouse = new Vector2(Input.mousePosition.x / uiScale, (Screen.height - Input.mousePosition.y) / uiScale);
+            Rect hoverZone = new Rect((vw - fullW) * 0.5f, bannerY - 4f, fullW, 48f);
             _isBannerHovered = hoverZone.Contains(guiMouse);
 
             if (!_showOptionsPanel && !_isBannerHovered && Event.current.type != EventType.Repaint)
                 return;
 
-            EnsureHUDStyles();
-
-            KeyCode curKey = Plugin.VisionOverlayHotkey != null ? Plugin.VisionOverlayHotkey.Value : KeyCode.U;
-            if (curKey != _cachedBannerKey || _cachedTitleCombined == null)
+            TacticalUiScaler.BeginScaledGui(out Matrix4x4 prevMatrix, out uiScale, out vw, out vh);
+            try
             {
-                _cachedBannerKey = curKey;
-                string keyName = curKey.ToString();
-                _cachedTitleBlind = $"[{keyName}]  RECON SIGHT-FRONTIER & BLIND SPOTS";
-                _cachedTitleKill = $"[{keyName}]  SPOTTED ENEMY KILL-ZONES";
-                _cachedTitleCombined = $"[{keyName}]  NATO TACTICAL MAP  (COMBINED)";
-            }
+                EnsureHUDStyles();
 
-            if (CurrentMode != eTacticalOverlayMode.Off)
-            {
-                string title;
-                string legend;
-                switch (CurrentMode)
+                KeyCode curKey = Plugin.VisionOverlayHotkey != null ? Plugin.VisionOverlayHotkey.Value : KeyCode.U;
+                if (curKey != _cachedBannerKey || _cachedTitleCombined == null)
                 {
-                    case eTacticalOverlayMode.FriendlyBlindSpots:
-                        title = _cachedTitleBlind;
-                        legend = LegendBlind;
-                        break;
-                    case eTacticalOverlayMode.EnemyKillZones:
-                        title = _cachedTitleKill;
-                        legend = LegendKill;
-                        break;
-                    default:
-                        title = _cachedTitleCombined;
-                        legend = LegendCombined;
-                        break;
+                    _cachedBannerKey = curKey;
+                    string keyName = curKey.ToString();
+                    _cachedTitleBlind = $"[{keyName}]  RECON SIGHT-FRONTIER & BLIND SPOTS";
+                    _cachedTitleKill = $"[{keyName}]  SPOTTED ENEMY KILL-ZONES";
+                    _cachedTitleCombined = $"[{keyName}]  NATO TACTICAL MAP  (COMBINED)";
                 }
 
-                if (_lastHeloThreatMode && (CurrentMode == eTacticalOverlayMode.EnemyKillZones || CurrentMode == eTacticalOverlayMode.Combined))
+                if (CurrentMode != eTacticalOverlayMode.Off)
                 {
-                    title += "   <color=#7CE0FF>[HELO AA @ TREETOP]</color>";
-                }
-                if (_isPeekingHold)
-                {
-                    title += "   <color=#CFD6E0>[PEEK]</color>";
-                }
-
-                bool showExpanded = _showOptionsPanel || (Time.unscaledTime - _modeSwitchUnscaledTime < 4.5f) || _isBannerHovered;
-                float w = showExpanded ? fullW : compactW;
-                float h = showExpanded ? 40f : 23f;
-                float x = (Screen.width - w) * 0.5f;
-
-                GUI.DrawTexture(new Rect(x, bannerY, w, h), _bannerBgTex);
-                GUI.DrawTexture(new Rect(x, bannerY, w, 2f), _bannerGoldTex);
-                GUI.DrawTexture(new Rect(x, bannerY + h - 1f, w, 1f), _bannerGoldTex);
-
-                GUI.Label(new Rect(x, bannerY + 2f, w, 19f), title, _titleStyle);
-                if (showExpanded)
-                {
-                    GUI.Label(new Rect(x, bannerY + 20f, w, 18f), legend, _subStyle);
-                    Rect gearBtnRect = new Rect(x + w - 82f, bannerY + 3f, 76f, 17f);
-                    if (GUI.Button(gearBtnRect, _showOptionsPanel ? "▲ Close" : "⚙ Options", _bannerBtnStyle))
+                    string title;
+                    string legend;
+                    switch (CurrentMode)
                     {
-                        ToggleOptionsPanel();
+                        case eTacticalOverlayMode.FriendlyBlindSpots:
+                            title = _cachedTitleBlind;
+                            legend = LegendBlind;
+                            break;
+                        case eTacticalOverlayMode.EnemyKillZones:
+                            title = _cachedTitleKill;
+                            legend = LegendKill;
+                            break;
+                        default:
+                            title = _cachedTitleCombined;
+                            legend = LegendCombined;
+                            break;
+                    }
+
+                    if (_lastHeloThreatMode && (CurrentMode == eTacticalOverlayMode.EnemyKillZones || CurrentMode == eTacticalOverlayMode.Combined))
+                    {
+                        title = string.Concat(title, "   <color=#7CE0FF>[HELO AA @ TREETOP]</color>");
+                    }
+                    if (_isPeekingHold)
+                    {
+                        title = string.Concat(title, "   <color=#CFD6E0>[PEEK]</color>");
+                    }
+
+                    bool showExpanded = _showOptionsPanel || (Time.unscaledTime - _modeSwitchUnscaledTime < 4.5f) || _isBannerHovered;
+                    float w = showExpanded ? fullW : compactW;
+                    float h = showExpanded ? 40f : 23f;
+                    float x = (vw - w) * 0.5f;
+
+                    GUI.DrawTexture(new Rect(x, bannerY, w, h), _bannerBgTex);
+                    GUI.DrawTexture(new Rect(x, bannerY, w, 2f), _bannerGoldTex);
+                    GUI.DrawTexture(new Rect(x, bannerY + h - 1f, w, 1f), _bannerGoldTex);
+
+                    GUI.Label(new Rect(x, bannerY + 2f, w, 19f), title, _titleStyle);
+                    if (showExpanded)
+                    {
+                        GUI.Label(new Rect(x, bannerY + 20f, w, 18f), legend, _subStyle);
+                        Rect gearBtnRect = new Rect(x + w - 82f, bannerY + 3f, 76f, 17f);
+                        if (GUI.Button(gearBtnRect, _showOptionsPanel ? "▲ Close" : "⚙ Options", _bannerBtnStyle))
+                        {
+                            ToggleOptionsPanel();
+                        }
                     }
                 }
-            }
 
-            if (_showOptionsPanel)
+                if (_showOptionsPanel)
+                {
+                    DrawOptionsPanel(bannerY + (CurrentMode != eTacticalOverlayMode.Off ? 46f : 0f), vw, vh, uiScale);
+                }
+            }
+            finally
             {
-                DrawOptionsPanel(bannerY + (CurrentMode != eTacticalOverlayMode.Off ? 46f : 0f));
+                GUI.matrix = prevMatrix;
             }
         }
 
-        private void DrawOptionsPanel(float topY)
+        private void DrawOptionsPanel(float topY, float vw, float vh, float uiScale)
         {
             const float panelW = 492f;
-            const float panelH = 580f;
-            float px = (Screen.width - panelW) * 0.5f;
+            const float panelH = 538f;
+            topY = Mathf.Max(8f, Mathf.Min(topY, vh - panelH - 12f));
+            float px = (vw - panelW) * 0.5f;
             Rect panelRect = new Rect(px, topY, panelW, panelH);
 
-            UpdateOptionsRaycastShield(true, panelRect);
+            UpdateOptionsRaycastShield(true, new Rect(panelRect.x * uiScale, panelRect.y * uiScale, panelRect.width * uiScale, panelRect.height * uiScale));
 
             GUI.DrawTexture(panelRect, _panelBgTex);
             GUI.DrawTexture(new Rect(px, topY, panelW, 2f), _bannerGoldTex);
@@ -3608,7 +3679,7 @@ namespace RegimentsTacticalOrders
                 Plugin.EnableAcousticBearingCones.Value = !Plugin.EnableAcousticBearingCones.Value;
                 changed = true;
             }
-            if (DrawTogglePill(new Rect(cx + halfW + 6f, cy, halfW, 21f), "TOT Assault Sync ([T] / Alt)", Plugin.EnableTotSync.Value))
+            if (DrawTogglePill(new Rect(cx + halfW + 6f, cy, halfW, 21f), "TOT Assault Sync ([L] / Alt)", Plugin.EnableTotSync.Value))
             {
                 Plugin.EnableTotSync.Value = !Plugin.EnableTotSync.Value;
                 changed = true;

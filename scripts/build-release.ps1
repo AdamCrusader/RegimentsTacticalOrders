@@ -290,7 +290,7 @@ try {
 - **`G` / `J` (or Right-Click `G` Button):** **Spot & Pull Back (`G`)** or **Masked Move (`J`)** dead-ground/forest route plotter around spotted enemy kill-zones (`Alt+Click` = Attack-Move).
 - **`Y` / `Alt + Y` (or Right-Click `Y` Button):** **Shoot & Scoot (`Y`)** for combat units; **Fire & Displace (`Y`)** auto-scoot toggle for indirect artillery; **Multi-Platoon Bounding Overwatch (`Alt+Y` / Right-Click `Y`)** for `2+` combat platoons.
 - **`Alt + Click` (while plotting `Y` or `G`):** Snap destination to the exact Hull-Down Military Firing Crest.
-- **`T` (or `Alt` near active strike ring):** **Time-on-Target (TOT) Sync** — holds assault units in cover to hit Smoke bloom (`T_impact + 4s`) or cross the HE Blast Safe Line after friendly shells finish (`T_salvoEnd + 2s`).
+- **`L` (or `Alt` with Attack-Move near active strike ring):** **Time-on-Target (TOT) Sync** — holds assault units in cover to hit Smoke bloom (`T_impact + 4s`) or cross the HE Blast Safe Line after friendly shells finish (`T_salvoEnd + 2s`).
 - **`K` (or Right-Click Retreat Button):** **Resupply & Return** — saves frontline post, safely disengages to nearest active on-map `RefitZone`, tracks moving Supply Trucks, and pops a 1-click Return Pill when refitted.
 - **`[` / `]` / `\` & `` ` `` (Tilde):** Tactical Slow-Mo (`0.50x` / `0.75x`, `\` 1-key toggle) and clickable **Off-Screen Crisis Alert Pills**.
 - **Click / `Alt+Hover` Enemy, Passive Recon & `C` (LOS Tool):** Single-enemy 3D Gun/ATGM/AA threat envelopes + range-delta badge, unspotted Counter-Battery CEP ellipses & `1,600m` ATGM bearing wedges, and selected unit ranges carried onto `C`.

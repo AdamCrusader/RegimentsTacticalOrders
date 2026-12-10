@@ -11,7 +11,7 @@ namespace RegimentsTacticalOrders
     {
         public const string PluginGuid = "com.regiments.tacticalorders";
         public const string PluginName = "Regiments Tactical Orders";
-        public const string PluginVersion = "2.5.0";
+        public const string PluginVersion = "2.5.1";
 
         public static ManualLogSource Log { get; private set; }
         public static Plugin Instance { get; private set; }
@@ -394,9 +394,9 @@ namespace RegimentsTacticalOrders
 
             TotSyncArmHotkey = Config.Bind(
                 "Hotkeys",
-                "TotSyncArmKey",
-                KeyCode.T,
-                "Hotkey (T) while plotting Attack-Move, Shoot & Scoot, or Masked Move to arm Time-on-Target synchronization with active friendly Smoke or HE/Air strikes (holding Alt while clicking near a strike ring also snaps to TOT).");
+                "TotSyncHotkey",
+                KeyCode.L,
+                "Hotkey (L) while plotting Attack-Move, Shoot & Scoot, or Masked Move to arm Time-on-Target synchronization with active friendly Smoke or HE/Air strikes (holding Alt while clicking Attack-Move near a strike ring also snaps to TOT).");
 
             EnableTotSync = Config.Bind(
                 "SmartOrders",

@@ -52,27 +52,31 @@ namespace RegimentsTacticalOrders
     [HarmonyPatch(typeof(WeaponSystemBase), "ProjectileSpawnedHandler")]
     internal static class WeaponShotHook
     {
-        private static readonly Dictionary<PlatoonCore, ShootAndScootCommand> ActiveShootCommands =
-            new Dictionary<PlatoonCore, ShootAndScootCommand>();
+        private static readonly Dictionary<int, ShootAndScootCommand> ActiveShootCommands =
+            new Dictionary<int, ShootAndScootCommand>(16);
 
         public static void Register(PlatoonCore platoon, ShootAndScootCommand cmd)
         {
-            if (platoon != null)
-                ActiveShootCommands[platoon] = cmd;
+            if ((object)platoon != null)
+                ActiveShootCommands[platoon.cachedInstanceID] = cmd;
         }
 
         public static void Unregister(PlatoonCore platoon, ShootAndScootCommand cmd)
         {
-            if (platoon != null && ActiveShootCommands.TryGetValue(platoon, out var current) && current == cmd)
-                ActiveShootCommands.Remove(platoon);
+            if ((object)platoon != null && ActiveShootCommands.TryGetValue(platoon.cachedInstanceID, out var current) && current == cmd)
+                ActiveShootCommands.Remove(platoon.cachedInstanceID);
         }
 
         private static void Postfix(WeaponSystemBase __instance, ProjectileCore projectile)
         {
-            if (__instance == null || __instance.platoon == null)
+            if ((object)__instance == null)
                 return;
 
-            if (ActiveShootCommands.TryGetValue(__instance.platoon, out var cmd))
+            PlatoonCore shooter = __instance.platoon;
+            if ((object)shooter == null)
+                return;
+
+            if (ActiveShootCommands.Count > 0 && ActiveShootCommands.TryGetValue(shooter.cachedInstanceID, out var cmd))
             {
                 cmd.NotifyShotFired(projectile);
             }
@@ -301,6 +305,9 @@ namespace RegimentsTacticalOrders
             }
         }
 
+        private int _cachedVolleyTenths = -1;
+        private string _cachedVolleyBadge = "";
+
         public string StatusBadgeText
         {
             get
@@ -311,7 +318,13 @@ namespace RegimentsTacticalOrders
                         return "⊕ AIMING VOLLEY";
                     case eState.FiringVolley:
                         float rem = Mathf.Max(0f, Mathf.Max(0.1f, Plugin.VolleyWindowSeconds.Value) - (Time.time - _firstShotTime));
-                        return $"⚡ VOLLEY ({rem:F1}s)";
+                        int tenths = Mathf.RoundToInt(rem * 10f);
+                        if (tenths != _cachedVolleyTenths)
+                        {
+                            _cachedVolleyTenths = tenths;
+                            _cachedVolleyBadge = $"⚡ VOLLEY ({tenths * 0.1f:F1}s)";
+                        }
+                        return _cachedVolleyBadge;
                     case eState.PullingBack:
                         return _appliedHoldFireForScoot ? "◀ SCOOTING • SILENT" : "◀ SCOOTING BACK";
                     default:
@@ -320,13 +333,16 @@ namespace RegimentsTacticalOrders
             }
         }
 
-        public ShootAndScootCommand(Vector3 point, MoveCommandParameters parameters, ITargetable explicitTarget = null, eFireMode priorFireMode = eFireMode.FireAtWill)
+        public ShootAndScootCommand(Vector3 point, MoveCommandParameters parameters, ITargetable explicitTarget = null, eFireMode? priorFireMode = null)
             : base(point, parameters)
         {
             _activeTarget = point;
             _explicitTarget = explicitTarget;
-            _priorFireMode = priorFireMode;
+            _priorFireMode = priorFireMode ?? eFireMode.FireAtWill;
+            _captureLiveFireModeOnStart = !priorFireMode.HasValue;
         }
+
+        private readonly bool _captureLiveFireModeOnStart;
 
         public override void OnStart()
         {
@@ -335,7 +351,15 @@ namespace RegimentsTacticalOrders
             _firstShotTime = 0f;
             _repathCooldown = 0f;
             _appliedHoldFireForScoot = false;
+            _cachedVolleyTenths = -1;
             _startOrigin = platoon.cachedPosition;
+
+            // Capture live fire discipline right when ShootAndScootCommand actually begins executing
+            // (so Shift-queueing Shoot & Scoot on a hidden HoldFire ambush unit never breaks ambush silence early!)
+            if (_captureLiveFireModeOnStart && platoon.fireMode != null)
+            {
+                _priorFireMode = platoon.fireMode.currentMode;
+            }
 
             platoon.fireMode.SwitchTo(eFireMode.FireAtWill);
             WeaponShotHook.Register(platoon, this);
@@ -479,11 +503,11 @@ namespace RegimentsTacticalOrders
 
         private void RestoreFireModeAfterScoot()
         {
-            if (_appliedHoldFireForScoot && platoon != null && platoon.isNotNull && platoon.fireMode != null)
+            if (platoon != null && platoon.isNotNull && platoon.fireMode != null)
             {
                 _appliedHoldFireForScoot = false;
-                eFireMode restore = (_priorFireMode == eFireMode.HoldFire) ? eFireMode.FireAtWill : _priorFireMode;
-                platoon.fireMode.SwitchTo(restore);
+                // Faithfully restore the unit's prior fire discipline (including HoldFire ambush units!)
+                platoon.fireMode.SwitchTo(_priorFireMode);
             }
         }
 
@@ -505,12 +529,16 @@ namespace RegimentsTacticalOrders
                     return true;
             }
 
-            if (platoon.vision == null || platoon.vision.platoonSensor == null)
+            var reportList = platoon?.vision?.platoonSensor?.reportList;
+            if (reportList == null)
                 return false;
 
-            foreach (VisibilityReport report in platoon.vision.platoonSensor.reports.Values)
+            for (int i = 0; i < reportList.Count; i++)
             {
-                if (report.visibility != eVisibility.NoLOS
+                VisibilityReport report = reportList[i];
+                if (report != null
+                    && report.visibility != eVisibility.NoLOS
+                    && report.visEnt != null
                     && report.visEnt.spottable is ITargetable target
                     && platoon.weaponQueries.IsUsableVsTarget(target, onlyKeyWeapons: true))
                 {
@@ -620,11 +648,9 @@ namespace RegimentsTacticalOrders
         {
             base.IssueToPlatoon(platoon);
             int index = base.platoons.IndexOf(platoon);
-            eFireMode priorMode = platoon.fireMode != null ? platoon.fireMode.currentMode : eFireMode.FireAtWill;
-            if (priorMode == eFireMode.HoldFire)
-                priorMode = eFireMode.FireAtWill;
-            platoon.fireMode.SwitchTo(eFireMode.FireAtWill);
-            var cmd = new ShootAndScootCommand(movePoints[index], mcp, explicitTarget, priorMode);
+            // Do NOT switch fireMode to FireAtWill prematurely here (would break HoldFire ambush silence on Shift-queue!);
+            // ShootAndScootCommand.OnStart() captures live fireMode when execution actually begins and restores it after scooting.
+            var cmd = new ShootAndScootCommand(movePoints[index], mcp, explicitTarget, priorFireMode: null);
             platoon.ai.AddCommand(cmd);
             return cmd;
         }

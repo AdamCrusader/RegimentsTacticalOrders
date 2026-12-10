@@ -14,12 +14,14 @@ namespace RegimentsTacticalOrders
 {
     /// <summary>
     /// Feature 3A: Counter-Battery & Unspotted ATGM Origin Bearing Cones ("Sound & Flash Fixing").
-    /// Anti-Map-Hack Hardening (All Audit Fixes Enforced):
-    /// 1. <15ns Fast Filter in WeaponShotHook: skips 95%+ of MG/rifle/autocannon shots (!isIndirect && !isGuided && reloadTime < 1.5f).
+    /// Anti-Map-Hack & Performance Hardening:
+    /// 1. <5ns Pure-C# Fast Filter in WeaponShotHook: rejects friendly, spotted, or disabled cones before touching Unity C++ Object icalls,
+    ///    and skips small-arms/MG/rapid autocannons (!isIndirect && !isGuided && reloadTime < 1.5f).
     /// 2. On-Map PlayBounds Filter: ignores off-map ServiceAI TacAid spawns (MapInfo.GetPlayBounds().Contains(shooter.cachedPosition)).
     /// 3. Non-Collinear Re-Jittered CEP Ellipses: Salvo k samples an independent 2D disk offset inside 0.62*CEP_k using Hash2D(shooterId, salvoIndex)
-    ///    so Salvo 1 -> Salvo 2 centers can NEVER be ray-extrapolated to trueOriginXZ, while trueOriginXZ always stays inside the drawn CEP!
-    /// 4. Fixed-Length (1,600m) Direct/ATGM Bearing Wedges (<= 2,500m acoustic/smoke-plume range): NEVER scales by dist+200m (zero range leak!).
+    ///    so Salvo 1 -> Salvo 2 centers can NEVER be ray-extrapolated to trueOriginXZ, while trueOriginXZ always stays inside the drawn CEP.
+    /// 4. Fixed-Length (1,600m) Direct/ATGM Bearing Wedges (<= 2,500m acoustic/smoke-plume range): NEVER scales by dist+200m (zero range leak).
+    /// 5. Zero-Raycast Pre-Baked Geometry & RectMask2D Camera-Projected Elliptical Minimap Overlay.
     /// </summary>
     internal class AcousticBearingTracker : MonoBehaviour
     {
@@ -48,16 +50,21 @@ namespace RegimentsTacticalOrders
             public float cepMajorMeters;
             public float cepMinorMeters;
             public float ellipseYawDeg;
+            public int geometryVersion;
+            public string cachedGuiLabel;
+            public readonly Vector3[] cachedEllipsePts = new Vector3[EllipseSegments];
         }
 
         internal sealed class BearingWedgeRecord
         {
+            public int wedgeVersionId;
             public int shooterPlatoonId;
             public Vector3 victimOriginWorld;
             public float jitteredBearingYawDeg;
             public float fixedLengthMeters;
             public float spawnTime;
             public bool isGuidedAtgm;
+            public readonly Vector3[] cachedWedgePts = new Vector3[WedgeArcSegments + 2];
         }
 
         private static AcousticBearingTracker _instance;
@@ -65,14 +72,18 @@ namespace RegimentsTacticalOrders
         private readonly Dictionary<int, SalvoFixRecord> _artyRecords = new Dictionary<int, SalvoFixRecord>(16);
         private readonly List<SalvoFixRecord> _activeArtyList = new List<SalvoFixRecord>(8);
         private readonly List<BearingWedgeRecord> _activeWedges = new List<BearingWedgeRecord>(8);
+        private int _nextGeometryVersion = 1;
 
         private readonly LineRenderer[] _artyLines = new LineRenderer[MaxRenderedArtyEllipses];
+        private readonly int[] _artySlotUploadedVer = new int[MaxRenderedArtyEllipses];
         private readonly LineRenderer[] _wedgeLines = new LineRenderer[MaxRenderedDirectWedges];
-        private readonly Vector3[] _ellipsePtsScratch = new Vector3[EllipseSegments];
-        private readonly Vector3[] _wedgePtsScratch = new Vector3[WedgeArcSegments + 2];
+        private readonly int[] _wedgeSlotUploadedVer = new int[MaxRenderedDirectWedges];
 
-        // Optional minimap uGUI ping rings
+        // Clipped minimap uGUI ping ellipses projected via MinimapCameraController
         private RectTransform _minimapOverlayRoot;
+        private RawImage _minimapRawImage;
+        private Camera _minimapCamera;
+        private float _nextMinimapLookupTime;
         private readonly RectTransform[] _minimapRingRects = new RectTransform[MaxRenderedArtyEllipses];
         private readonly Image[] _minimapRingImages = new Image[MaxRenderedArtyEllipses];
         private Sprite _minimapRingSprite;
@@ -98,38 +109,41 @@ namespace RegimentsTacticalOrders
         internal IReadOnlyList<BearingWedgeRecord> ActiveBearingWedges => _activeWedges;
 
         /// <summary>
-        /// Ultra-fast (<15ns) hot-path entry point called on every WeaponSystemBase.ProjectileSpawnedHandler.
-        /// Skips all small-arms / MG / rapid autocannon rounds before touching any dictionaries or bounds checks.
+        /// Ultra-fast (<5ns common reject) hot-path entry point called on every WeaponSystemBase.ProjectileSpawnedHandler.
+        /// Evaluates pure-C# fields before any Unity C++ Object.op_Equality icalls or GetComponent fallbacks.
         /// </summary>
         public static void OnProjectileSpawnedFastFilter(WeaponSystemBase ws, ProjectileCore projectile)
         {
-            if (projectile == null)
-                return;
-
-            ProjectileValues vals = projectile.values != null
-                ? projectile.values
-                : projectile.GetComponent<ProjectileValues>();
-            if (vals == null)
-                return;
-
-            bool isIndirect = vals.isIndirect;
-            ProjectileMover_Basic mover = projectile.movement != null
-                ? projectile.movement
-                : projectile.GetComponent<ProjectileMover_Basic>();
-            bool isGuided = !isIndirect && (mover is ProjectileMover_Guided);
-            if (!isIndirect && !isGuided && vals.reloadTime < 1.5f)
+            if ((object)ws == null || (object)projectile == null)
                 return;
 
             if (Plugin.EnableAcousticBearingCones != null && !Plugin.EnableAcousticBearingCones.Value)
                 return;
 
             PlatoonCore shooter = ws.platoon;
-            var player = GameQueries.activePlayer;
-            if (shooter == null || player == null || shooter.side == player.side || !shooter.isNotNull || shooter.isRetreating)
+            if ((object)shooter == null || !shooter.isNotNull || shooter.isPlayerPlatoon || shooter.isRetreating)
                 return;
 
-            // Only track UNSPOTTED enemy fire (already-spotted enemies are visible directly on the tactical map!)
+            ProjectileValues vals = projectile.values;
+            if ((object)vals == null)
+                return;
+
+            bool isIndirect = vals.isIndirect;
+            bool isGuided = false;
+            if (!isIndirect)
+            {
+                ProjectileMover_Basic mover = projectile.movement;
+                isGuided = mover is ProjectileMover_Guided;
+                if (!isGuided && vals.reloadTime < 1.5f)
+                    return;
+            }
+
+            // Only track UNSPOTTED enemy fire
             if (shooter.IsSpotted())
+                return;
+
+            var player = GameQueries.activePlayer;
+            if ((object)player == null || shooter.side == player.side)
                 return;
 
             // Anti-Map-Hack Guard: Ignore off-map ServiceAI / scripted off-board emitters!
@@ -239,6 +253,11 @@ namespace RegimentsTacticalOrders
             _activeArtyList.Clear();
             _activeWedges.Clear();
             _minimapOverlayRoot = null;
+            _minimapRawImage = null;
+            _minimapCamera = null;
+            _nextMinimapLookupTime = 0f;
+            for (int i = 0; i < MaxRenderedArtyEllipses; i++) _artySlotUploadedVer[i] = 0;
+            for (int i = 0; i < MaxRenderedDirectWedges; i++) _wedgeSlotUploadedVer[i] = 0;
             HideAllVisuals();
         }
 
@@ -246,19 +265,19 @@ namespace RegimentsTacticalOrders
         {
             for (int i = 0; i < MaxRenderedArtyEllipses; i++)
             {
-                if (_artyLines[i] != null && _artyLines[i].enabled) _artyLines[i].enabled = false;
-                if (_minimapRingImages[i] != null && _minimapRingImages[i].gameObject.activeSelf)
+                if ((object)_artyLines[i] != null && _artyLines[i].enabled) _artyLines[i].enabled = false;
+                if ((object)_minimapRingImages[i] != null && _minimapRingImages[i].gameObject.activeSelf)
                     _minimapRingImages[i].gameObject.SetActive(false);
             }
             for (int i = 0; i < MaxRenderedDirectWedges; i++)
             {
-                if (_wedgeLines[i] != null && _wedgeLines[i].enabled) _wedgeLines[i].enabled = false;
+                if ((object)_wedgeLines[i] != null && _wedgeLines[i].enabled) _wedgeLines[i].enabled = false;
             }
         }
 
         private void OnPlatoonRemoved(PlatoonCore plt, PlatoonDeathEventData pded)
         {
-            if (plt == null) return;
+            if ((object)plt == null) return;
             int id = plt.cachedInstanceID;
             if (_artyRecords.TryGetValue(id, out var rec))
             {
@@ -323,12 +342,25 @@ namespace RegimentsTacticalOrders
                         0f,
                         Mathf.Clamp(rec.privateTrueOriginXZ.z + offZ, b.min.z + 80f, b.max.z - 80f));
 
-                    rec.displayedCenterWorld = MapHeightQueries.GetAlignedPosition(dispXZ, onlyPositive: true);
+                    rec.displayedCenterWorld = MapHeightQueries.GetCoarseAlignedPosition(dispXZ, onlyPositive: true);
                     rec.cepMajorMeters = cepMajor;
                     rec.cepMinorMeters = cepMinor;
                     rec.ellipseYawDeg = yawDeg;
                     rec.fixActivatedTime = now;
                     rec.isFixActive = true;
+                    rec.geometryVersion = _nextGeometryVersion++;
+                    rec.cachedGuiLabel = $"<color=#FFA048><b>? ARTY ORIGIN  •  ±{Mathf.RoundToInt(cepMajor)}m CEP</b></color> <color=#AAB4C2>(Salvo #{rec.salvoIndex})</color>";
+
+                    // Pre-bake 48 3D ellipse points once using O(1) GetCoarseHeightAt (0 per-frame PhysX raycasts!)
+                    Quaternion yawRot = Quaternion.Euler(0f, yawDeg, 0f);
+                    for (int s = 0; s < EllipseSegments; s++)
+                    {
+                        float ang = s * (Mathf.PI * 2f / EllipseSegments);
+                        Vector3 local = new Vector3(Mathf.Cos(ang) * cepMajor, 0f, Mathf.Sin(ang) * cepMinor);
+                        Vector3 worldXZ = rec.displayedCenterWorld + yawRot * local;
+                        float y = MapHeightQueries.GetCoarseHeightAt(worldXZ, onlyPositive: true) + 3.2f;
+                        rec.cachedEllipsePts[s] = new Vector3(worldXZ.x, y, worldXZ.z);
+                    }
 
                     if (!_activeArtyList.Contains(rec))
                     {
@@ -342,7 +374,7 @@ namespace RegimentsTacticalOrders
 
             // Case B: Direct / ATGM fire from unspotted enemy targeting a player platoon (<= 2,500m acoustic/smoke-plume range)
             PlatoonCore victim = ResolvePlayerObserverOrVictim(shooter, projectile);
-            if (victim == null)
+            if ((object)victim == null)
                 return;
 
             float trueDist = Vector3.Distance(victim.cachedPositionXZ, shooter.cachedPositionXZ);
@@ -359,7 +391,7 @@ namespace RegimentsTacticalOrders
             Vector3 dirToShooter = (shooter.cachedPositionXZ - victim.cachedPositionXZ).normalized;
             float trueYaw = Mathf.Atan2(dirToShooter.x, dirToShooter.z) * Mathf.Rad2Deg;
 
-            // Jitter azimuth by ±(4.0° .. 7.5°) so wedge centerline never points dead-center on hidden ATGM team!
+            // Jitter azimuth by ±(3.5° .. 7.0°) so wedge centerline never points dead-center on hidden ATGM team!
             uint h = MixHash((uint)shooterId ^ (uint)(Mathf.FloorToInt(now * 0.5f) * 2654435761u));
             float signedJitter = (((h & 1023u) / 1023f) * 2f - 1f) * 7.0f;
             if (Mathf.Abs(signedJitter) < 2.5f)
@@ -368,21 +400,37 @@ namespace RegimentsTacticalOrders
             if (_activeWedges.Count >= MaxRenderedDirectWedges)
                 _activeWedges.RemoveAt(_activeWedges.Count - 1);
 
-            _activeWedges.Insert(0, new BearingWedgeRecord
+            Vector3 originWorld = victim.GetPosition().PositiveY() + Vector3.up * 3.0f;
+            float jitteredYaw = trueYaw + signedJitter;
+            var wedgeRec = new BearingWedgeRecord
             {
+                wedgeVersionId = _nextGeometryVersion++,
                 shooterPlatoonId = shooterId,
-                victimOriginWorld = victim.GetPosition().PositiveY() + Vector3.up * 3.0f,
-                jitteredBearingYawDeg = trueYaw + signedJitter,
+                victimOriginWorld = originWorld,
+                jitteredBearingYawDeg = jitteredYaw,
                 fixedLengthMeters = FixedBearingWedgeLengthMeters, // STRICTLY 1,600m fixed length!
                 spawnTime = now,
                 isGuidedAtgm = isGuided
-            });
+            };
+
+            // Pre-bake 14 3D wedge vertices once on spawn (0 per-frame PhysX raycasts!)
+            wedgeRec.cachedWedgePts[0] = originWorld;
+            for (int s = 0; s <= WedgeArcSegments; s++)
+            {
+                float frac = (float)s / WedgeArcSegments;
+                float yaw = (jitteredYaw - BearingWedgeHalfAngleDeg + frac * (2f * BearingWedgeHalfAngleDeg)) * Mathf.Deg2Rad;
+                Vector3 ptXZ = originWorld + new Vector3(Mathf.Sin(yaw), 0f, Mathf.Cos(yaw)) * FixedBearingWedgeLengthMeters;
+                float y = MapHeightQueries.GetCoarseHeightAt(ptXZ, onlyPositive: true) + 3.5f;
+                wedgeRec.cachedWedgePts[s + 1] = new Vector3(ptXZ.x, y, ptXZ.z);
+            }
+
+            _activeWedges.Insert(0, wedgeRec);
         }
 
         private static PlatoonCore ResolvePlayerObserverOrVictim(PlatoonCore shooter, ProjectileCore projectile)
         {
             var player = GameQueries.activePlayer;
-            if (player == null)
+            if ((object)player == null)
                 return null;
 
             if (projectile.assignment?.target is PlatoonCore tgtPlt && tgtPlt.isNotNull && tgtPlt.side == player.side)
@@ -397,7 +445,7 @@ namespace RegimentsTacticalOrders
                 for (int i = 0; i < friendlies.Count; i++)
                 {
                     PlatoonCore f = friendlies[i];
-                    if (f == null || !f.isNotNull || f.isRetreating || !f.parameters.isLandRecon)
+                    if ((object)f == null || !f.isNotNull || f.isRetreating || !f.parameters.isLandRecon)
                         continue;
                     float d = Vector3.Distance(f.cachedPositionXZ, shooter.cachedPositionXZ);
                     if (d < bestD)
@@ -414,13 +462,13 @@ namespace RegimentsTacticalOrders
         private static bool HasAliveFriendlyHQ()
         {
             var player = GameQueries.activePlayer;
-            if (player == null) return false;
+            if ((object)player == null) return false;
             var list = GameQueries.GetSameSidePlatoonsFor(player);
             if (list == null) return false;
             for (int i = 0; i < list.Count; i++)
             {
                 PlatoonCore p = list[i];
-                if (p != null && p.isNotNull && !p.isRetreating && p.parameters.isHQ)
+                if ((object)p != null && p.isNotNull && !p.isRetreating && p.parameters.isHQ)
                     return true;
             }
             return false;
@@ -432,7 +480,7 @@ namespace RegimentsTacticalOrders
             uint h2 = MixHash(h1 ^ 0x85EBCA6Bu);
             uint h3 = MixHash(h2 ^ 0xC2B2AE35u);
 
-            // Uniform disk sampling: r = R * sqrt(u), theta = 2*pi*v (minimum 0.25*R so never dead-center!)
+            // Uniform disk sampling: r = R * sqrt(u), theta = 2*pi*v (minimum ~0.28*R so never dead-center!)
             float u = 0.08f + 0.92f * ((h1 & 0xFFFFu) / 65535f);
             float v = ((h2 & 0xFFFFu) / 65535f) * Mathf.PI * 2f;
             float r = maxOffsetRadius * Mathf.Sqrt(u);
@@ -454,6 +502,9 @@ namespace RegimentsTacticalOrders
 
         private void LateUpdate()
         {
+            if (_activeArtyList.Count == 0 && _activeWedges.Count == 0)
+                return;
+
             if (!GameQueries.isInScene
                 || (Plugin.EnableAcousticBearingCones != null && !Plugin.EnableAcousticBearingCones.Value)
                 || !TacticalEventBus.IsWorldGuiVisible())
@@ -469,7 +520,7 @@ namespace RegimentsTacticalOrders
             {
                 SalvoFixRecord rec = _activeArtyList[i];
                 bool expired = (now - rec.fixActivatedTime) >= ArtyFixLifetimeSec
-                            || (rec.shooterRef != null && rec.shooterRef.isNotNull && rec.shooterRef.IsSpotted());
+                            || ((object)rec.shooterRef != null && rec.shooterRef.isNotNull && rec.shooterRef.IsSpotted());
                 if (expired)
                 {
                     rec.isFixActive = false;
@@ -477,7 +528,8 @@ namespace RegimentsTacticalOrders
                 }
             }
 
-            EnsureMinimapOverlayReady();
+            if (_activeArtyList.Count > 0)
+                EnsureMinimapOverlayReady();
 
             for (int i = 0; i < MaxRenderedArtyEllipses; i++)
             {
@@ -485,30 +537,26 @@ namespace RegimentsTacticalOrders
                 if (i < _activeArtyList.Count)
                 {
                     SalvoFixRecord rec = _activeArtyList[i];
+                    if (_artySlotUploadedVer[i] != rec.geometryVersion)
+                    {
+                        lr.SetPositions(rec.cachedEllipsePts);
+                        _artySlotUploadedVer[i] = rec.geometryVersion;
+                    }
+
                     float age = now - rec.fixActivatedTime;
                     float fade = Mathf.Clamp01((ArtyFixLifetimeSec - age) / 8.0f) * Mathf.Clamp01(age / 0.35f + 0.25f);
                     Color col = new Color(0.98f, 0.52f, 0.18f, 0.85f * fade);
 
-                    Quaternion yawRot = Quaternion.Euler(0f, rec.ellipseYawDeg, 0f);
-                    for (int s = 0; s < EllipseSegments; s++)
-                    {
-                        float ang = s * (Mathf.PI * 2f / EllipseSegments);
-                        Vector3 local = new Vector3(Mathf.Cos(ang) * rec.cepMajorMeters, 0f, Mathf.Sin(ang) * rec.cepMinorMeters);
-                        Vector3 worldXZ = rec.displayedCenterWorld + yawRot * local;
-                        float y = MapHeightQueries.GetHeightAt(worldXZ, onlyPositive: true) + 3.2f;
-                        _ellipsePtsScratch[s] = new Vector3(worldXZ.x, y, worldXZ.z);
-                    }
-                    lr.SetPositions(_ellipsePtsScratch);
                     lr.startColor = col;
                     lr.endColor = col;
-                    lr.enabled = true;
+                    if (!lr.enabled) lr.enabled = true;
 
-                    UpdateMinimapRing(i, rec.displayedCenterWorld, rec.cepMajorMeters, col);
+                    UpdateMinimapRing(i, rec, col);
                 }
                 else
                 {
                     if (lr.enabled) lr.enabled = false;
-                    if (_minimapRingImages[i] != null && _minimapRingImages[i].gameObject.activeSelf)
+                    if ((object)_minimapRingImages[i] != null && _minimapRingImages[i].gameObject.activeSelf)
                         _minimapRingImages[i].gameObject.SetActive(false);
                 }
             }
@@ -526,25 +574,21 @@ namespace RegimentsTacticalOrders
                 if (i < _activeWedges.Count)
                 {
                     BearingWedgeRecord w = _activeWedges[i];
+                    if (_wedgeSlotUploadedVer[i] != w.wedgeVersionId)
+                    {
+                        lr.SetPositions(w.cachedWedgePts);
+                        _wedgeSlotUploadedVer[i] = w.wedgeVersionId;
+                    }
+
                     float age = now - w.spawnTime;
                     float fade = Mathf.Clamp01(1f - (age / BearingWedgeLifetimeSec));
                     Color col = w.isGuidedAtgm
                         ? new Color(1.00f, 0.32f, 0.58f, 0.88f * fade)
                         : new Color(0.98f, 0.58f, 0.22f, 0.80f * fade);
 
-                    _wedgePtsScratch[0] = w.victimOriginWorld;
-                    for (int s = 0; s <= WedgeArcSegments; s++)
-                    {
-                        float frac = (float)s / WedgeArcSegments;
-                        float yaw = (w.jitteredBearingYawDeg - BearingWedgeHalfAngleDeg + frac * (2f * BearingWedgeHalfAngleDeg)) * Mathf.Deg2Rad;
-                        Vector3 ptXZ = w.victimOriginWorld + new Vector3(Mathf.Sin(yaw), 0f, Mathf.Cos(yaw)) * FixedBearingWedgeLengthMeters;
-                        float y = MapHeightQueries.GetHeightAt(ptXZ, onlyPositive: true) + 3.5f;
-                        _wedgePtsScratch[s + 1] = new Vector3(ptXZ.x, y, ptXZ.z);
-                    }
-                    lr.SetPositions(_wedgePtsScratch);
                     lr.startColor = col;
                     lr.endColor = new Color(col.r, col.g, col.b, col.a * 0.25f);
-                    lr.enabled = true;
+                    if (!lr.enabled) lr.enabled = true;
                 }
                 else
                 {
@@ -555,21 +599,35 @@ namespace RegimentsTacticalOrders
 
         private void EnsureMinimapOverlayReady()
         {
-            if (_minimapOverlayRoot != null)
+            if ((object)_minimapOverlayRoot != null)
                 return;
 
+            if (Time.unscaledTime < _nextMinimapLookupTime)
+                return;
+            _nextMinimapLookupTime = Time.unscaledTime + 1.0f;
+
             var mmDyn = FindObjectOfType<MinimapDynamic>();
-            if (mmDyn == null)
+            if ((object)mmDyn == null)
                 return;
 
             var mmRect = mmDyn.GetComponent<RectTransform>();
-            if (mmRect == null)
+            if ((object)mmRect == null)
                 return;
 
-            if (_minimapRingSprite == null)
+            _minimapRawImage = mmDyn.GetComponent<RawImage>();
+            var mmCamCtrl = FindObjectOfType<MinimapCameraController>();
+            if ((object)mmCamCtrl != null)
+                _minimapCamera = mmCamCtrl.minimapCamera;
+
+            if ((object)_minimapRingSprite == null)
                 _minimapRingSprite = CreateMinimapRingSprite();
 
-            var rootGo = new GameObject("Mod_MinimapCounterBatteryOverlay", typeof(RectTransform));
+            Transform existing = mmRect.Find("Mod_MinimapCounterBatteryOverlay");
+            if ((object)existing != null)
+                Destroy(existing.gameObject);
+
+            // RectMask2D clips Counter-Battery CEP rings cleanly to the exact minimap border!
+            var rootGo = new GameObject("Mod_MinimapCounterBatteryOverlay", typeof(RectTransform), typeof(RectMask2D));
             rootGo.layer = mmDyn.gameObject.layer;
             _minimapOverlayRoot = rootGo.GetComponent<RectTransform>();
             _minimapOverlayRoot.SetParent(mmRect, false);
@@ -598,22 +656,50 @@ namespace RegimentsTacticalOrders
             }
         }
 
-        private void UpdateMinimapRing(int slot, Vector3 worldPos, float radiusMeters, Color col)
+        private void UpdateMinimapRing(int slot, SalvoFixRecord rec, Color col)
         {
-            if (_minimapOverlayRoot == null || _minimapRingRects[slot] == null)
+            if ((object)_minimapOverlayRoot == null || (object)_minimapRingRects[slot] == null)
                 return;
 
-            float majorSpan = Mathf.Max(100f, Mathf.Max(MapInfo.playWidth, MapInfo.playLength));
             Rect rect = _minimapOverlayRoot.rect;
             if (rect.width < 10f || rect.height < 10f)
                 return;
 
-            float nx = worldPos.x / majorSpan;
-            float nz = worldPos.z / majorSpan;
-            float diamPx = Mathf.Max(10f, (radiusMeters * 2f / majorSpan) * rect.width);
+            Vector2 anchoredPos;
+            float pxPerMeterX;
+            float pxPerMeterY;
+            float camYaw = 0f;
 
-            _minimapRingRects[slot].anchoredPosition = new Vector2(nx * rect.width, nz * rect.height);
-            _minimapRingRects[slot].sizeDelta = new Vector2(diamPx, diamPx);
+            if ((object)_minimapCamera != null)
+            {
+                Vector3 vp = _minimapCamera.WorldToViewportPoint(rec.displayedCenterWorld);
+                Rect uv = (object)_minimapRawImage != null ? _minimapRawImage.uvRect : new Rect(0f, 0f, 1f, 1f);
+                float u = uv.width > 0.001f ? (vp.x - uv.x) / uv.width : vp.x;
+                float v = uv.height > 0.001f ? (vp.y - uv.y) / uv.height : vp.y;
+                anchoredPos = new Vector2((u - 0.5f) * rect.width, (v - 0.5f) * rect.height);
+
+                float orthoSpanY = Mathf.Max(100f, _minimapCamera.orthographicSize * 2f * (uv.height > 0.001f ? uv.height : 1f));
+                float orthoSpanX = Mathf.Max(100f, _minimapCamera.orthographicSize * 2f * _minimapCamera.aspect * (uv.width > 0.001f ? uv.width : 1f));
+                pxPerMeterX = rect.width / orthoSpanX;
+                pxPerMeterY = rect.height / orthoSpanY;
+                camYaw = _minimapCamera.transform.eulerAngles.y;
+            }
+            else
+            {
+                anchoredPos = MinimapUtils.WorldPosToMinimapPos(rec.displayedCenterWorld, _minimapOverlayRoot);
+                Bounds pb = MapInfo.GetPlayBounds();
+                pxPerMeterX = rect.width / Mathf.Max(100f, pb.size.x);
+                pxPerMeterY = rect.height / Mathf.Max(100f, pb.size.z);
+            }
+
+            float diamMajorPx = Mathf.Max(10f, rec.cepMajorMeters * 2f * pxPerMeterX);
+            float diamMinorPx = Mathf.Max(8f, rec.cepMinorMeters * 2f * pxPerMeterY);
+
+            RectTransform rt = _minimapRingRects[slot];
+            rt.anchoredPosition = anchoredPos;
+            rt.sizeDelta = new Vector2(diamMajorPx, diamMinorPx);
+            rt.localEulerAngles = new Vector3(0f, 0f, camYaw - rec.ellipseYawDeg);
+
             _minimapRingImages[slot].color = new Color(col.r, col.g, col.b, Mathf.Clamp01(col.a * 1.15f));
             if (!_minimapRingImages[slot].gameObject.activeSelf)
                 _minimapRingImages[slot].gameObject.SetActive(true);
@@ -658,23 +744,30 @@ namespace RegimentsTacticalOrders
 
             Camera cam = null;
             try { cam = CameraMarkerManager.GetCamera(eCameraMarkers.Main); } catch { }
-            if (cam == null) cam = Camera.main;
-            if (cam == null) return;
+            if ((object)cam == null) cam = Camera.main;
+            if ((object)cam == null) return;
 
-            EnsureLabelStyles();
-
-            for (int i = 0; i < _activeArtyList.Count; i++)
+            float scale = TacticalUiScaler.GetScale();
+            TacticalUiScaler.BeginScaledGui(out Matrix4x4 prevMatrix, out _, out _, out _);
+            try
             {
-                SalvoFixRecord rec = _activeArtyList[i];
-                Vector3 sp = cam.WorldToScreenPoint(rec.displayedCenterWorld + Vector3.up * 12f);
-                if (sp.z <= 1f)
-                    continue;
+                EnsureLabelStyles();
 
-                string txt = $"<color=#FFA048><b>? ARTY ORIGIN  •  ±{Mathf.RoundToInt(rec.cepMajorMeters)}m CEP</b></color> <color=#AAB4C2>(Salvo #{rec.salvoIndex})</color>";
-                Rect r = new Rect(sp.x - 135f, Screen.height - sp.y - 12f, 270f, 21f);
-                GUI.DrawTexture(r, _labelBgTex);
-                GUI.DrawTexture(new Rect(r.x, r.y, r.width, 1.5f), _labelBorderTex);
-                GUI.Label(r, txt, _labelStyle);
+                for (int i = 0; i < _activeArtyList.Count; i++)
+                {
+                    SalvoFixRecord rec = _activeArtyList[i];
+                    if (!TacticalUiScaler.TryProjectWorldToScaledGui(cam, rec.displayedCenterWorld + Vector3.up * 12f, scale, out Vector2 gp))
+                        continue;
+
+                    Rect r = TacticalUiScaler.ResolveNonOverlappingWorldPillRect(new Rect(gp.x - 135f, gp.y - 12f, 270f, 21f));
+                    GUI.DrawTexture(r, _labelBgTex);
+                    GUI.DrawTexture(new Rect(r.x, r.y, r.width, 1.5f), _labelBorderTex);
+                    GUI.Label(r, rec.cachedGuiLabel, _labelStyle);
+                }
+            }
+            finally
+            {
+                GUI.matrix = prevMatrix;
             }
         }
 

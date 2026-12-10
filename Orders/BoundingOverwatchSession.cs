@@ -165,13 +165,15 @@ namespace RegimentsTacticalOrders
             List<PlatoonCore> movers = aIsBounding ? elementA : elementB;
             Vector3 crestCenter = axisCrests[Mathf.Clamp(currentBoundIndex, 0, axisCrests.Count - 1)];
 
-            // Offset Element A (-55m left rail) and Element B (+55m right rail) so neither blocks the other's line of fire!
+            // Offset Element A (-rail) and Element B (+rail) so neither blocks the other's line of fire (widen to 110m when Company formations participate!)
             Vector3 fwd = finalFacing * Vector3.forward;
             fwd.y = 0f;
             if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.forward;
             fwd.Normalize();
             Vector3 right = new Vector3(fwd.z, 0f, -fwd.x);
-            float railOffset = aIsBounding ? -58f : 58f;
+            bool hasCompany = HasAnyCompanyPlatoon(elementA) || HasAnyCompanyPlatoon(elementB);
+            float baseRail = hasCompany ? 110f : 58f;
+            float railOffset = aIsBounding ? -baseRail : baseRail;
 
             Vector3 railCenter = MapHeightQueries.GetAlignedPosition(crestCenter + right * railOffset, onlyPositive: true);
             if (movers.Count > 0 && movers[0].path != null && !movers[0].parameters.isHelicopter && !movers[0].path.IsReachable(railCenter))
@@ -182,16 +184,47 @@ namespace RegimentsTacticalOrders
             AssignElementDestinations(movers, railCenter, finalFacing);
         }
 
+        private static bool HasAnyCompanyPlatoon(List<PlatoonCore> elem)
+        {
+            for (int i = 0; i < elem.Count; i++)
+            {
+                PlatoonCore p = elem[i];
+                if ((object)p != null && p.isNotNull && p.isCompany)
+                    return true;
+            }
+            return false;
+        }
+
+        private static bool IsPlatoonPinnedOrEngaged(PlatoonCore p)
+        {
+            if ((object)p == null || !p.isNotNull)
+                return false;
+            if (p.suppression != null && p.suppression.currentState >= eSupressionState.Supressed)
+                return true;
+            if (p.status != null && (p.status.underFireStatus.isActive || p.status.attackingStatus.isActive))
+                return true;
+            return false;
+        }
+
         private static bool IsAnyElementPinnedOrEngaged(List<PlatoonCore> elem)
         {
             for (int i = 0; i < elem.Count; i++)
             {
                 PlatoonCore p = elem[i];
-                if (p == null || !p.isNotNull) continue;
-                if (p.suppression != null && p.suppression.currentState >= eSupressionState.Supressed)
+                if ((object)p == null || !p.isNotNull) continue;
+                if (IsPlatoonPinnedOrEngaged(p))
                     return true;
-                if (p.status != null && (p.status.underFireStatus.isActive || p.status.attackingStatus.isActive))
-                    return true;
+
+                // Also check subordinate slave platoons when an Armor/Mech Company is bounding!
+                var slaves = p.leaderModule?.slavePlts;
+                if (slaves != null)
+                {
+                    for (int s = 0; s < slaves.Count; s++)
+                    {
+                        if (IsPlatoonPinnedOrEngaged(slaves[s]))
+                            return true;
+                    }
+                }
             }
             return false;
         }
@@ -347,22 +380,45 @@ namespace RegimentsTacticalOrders
             _sessions.Clear();
         }
 
+        public static bool IsEligibleBoundingPlatoon(PlatoonCore p)
+        {
+            if ((object)p == null || !p.isNotNull || p.isRetreating || p.isSlave)
+                return false;
+            var prm = p.parameters;
+            if ((object)prm == null || prm.isStatic || prm.isSupply || prm.isUnarmed || prm.isHelicopter || prm.isTowed)
+                return false;
+            if (FireAndDisplaceManager.IsPureIndirectArtilleryPlatoon(p))
+                return false;
+            return true;
+        }
+
         public static List<PlatoonCore> FilterEligibleCombatPlatoons(IEnumerable<PlatoonCore> raw)
         {
             var list = new List<PlatoonCore>(8);
-            if (raw == null) return list;
-
-            foreach (PlatoonCore p in raw)
-            {
-                if (p == null || !p.isNotNull || p.isRetreating || p.isSlave)
-                    continue;
-                if (p.parameters.isStatic || p.parameters.isSupply || p.parameters.isUnarmed)
-                    continue;
-                if (FireAndDisplaceManager.IsPureIndirectArtilleryPlatoon(p))
-                    continue;
-                list.Add(p);
-            }
+            FillEligibleCombatPlatoons(raw, list);
             return list;
+        }
+
+        public static void FillEligibleCombatPlatoons(IEnumerable<PlatoonCore> raw, List<PlatoonCore> outList)
+        {
+            outList.Clear();
+            if (raw == null) return;
+            if (raw is IList<PlatoonCore> il)
+            {
+                for (int i = 0; i < il.Count; i++)
+                {
+                    if (IsEligibleBoundingPlatoon(il[i]))
+                        outList.Add(il[i]);
+                }
+            }
+            else
+            {
+                foreach (PlatoonCore p in raw)
+                {
+                    if (IsEligibleBoundingPlatoon(p))
+                        outList.Add(p);
+                }
+            }
         }
 
         public static bool CanActivateForCurrentSelection()
@@ -370,7 +426,13 @@ namespace RegimentsTacticalOrders
             var sel = GameQueries.activePlayer?.selection?.list;
             if (sel == null || sel.Count < 2)
                 return false;
-            return FilterEligibleCombatPlatoons(sel).Count >= 2;
+            int eligible = 0;
+            for (int i = 0; i < sel.Count; i++)
+            {
+                if (IsEligibleBoundingPlatoon(sel[i]) && ++eligible >= 2)
+                    return true;
+            }
+            return false;
         }
 
         private void Update()
@@ -384,16 +446,15 @@ namespace RegimentsTacticalOrders
                     _sessions.RemoveAt(i);
             }
 
-            // Alt + Y shortcut when 2+ eligible combat platoons are selected!
-            if (InputStateController.active != null
-                && InputStateController.active.isNormal
-                && !InputStateController.active.isInputDisabled)
+            // Alt + Y shortcut when 2+ eligible ground combat platoons are selected!
+            if (TacticalEventBus.IsTacticalGameplayInputAllowed())
             {
                 bool altHeld = Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt);
-                bool ctrlHeld = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
+                bool ctrlOrShift = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)
+                                || Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
                 KeyCode yKey = Plugin.ShootAndScootHotkey != null ? Plugin.ShootAndScootHotkey.Value : KeyCode.Y;
 
-                if (altHeld && !ctrlHeld && yKey != KeyCode.None && Input.GetKeyDown(yKey) && CanActivateForCurrentSelection())
+                if (altHeld && !ctrlOrShift && yKey != KeyCode.None && Input.GetKeyDown(yKey) && CanActivateForCurrentSelection())
                 {
                     if (BoundingOverwatchUserAction.instance != null)
                         InputStateController.active.PushCUA(BoundingOverwatchUserAction.instance);
@@ -401,11 +462,29 @@ namespace RegimentsTacticalOrders
             }
         }
 
-        public BoundingPairSession StartBoundingSession(List<PlatoonCore> rawSelection, Vector3 goalWorld)
+        public BoundingPairSession StartBoundingSession(List<PlatoonCore> rawSelection, Vector3 goalWorld, List<Vector3> precomputedCrests = null)
         {
             List<PlatoonCore> combatPlts = FilterEligibleCombatPlatoons(rawSelection);
             if (combatPlts.Count < 2)
                 return null;
+
+            // Detach reassigned platoons from any pre-existing BoundingPairSession BEFORE setting _suppressAbortCascade
+            // so old sessions dissolve cleanly and NEVER fight the new session for movement control!
+            for (int s = _sessions.Count - 1; s >= 0; s--)
+            {
+                BoundingPairSession old = _sessions[s];
+                if (old == null || old.dissolved) continue;
+                bool touched = false;
+                for (int i = 0; i < combatPlts.Count; i++)
+                {
+                    if (old.elementA.Remove(combatPlts[i])) touched = true;
+                    if (old.elementB.Remove(combatPlts[i])) touched = true;
+                }
+                if (touched && (old.elementA.Count == 0 || old.elementB.Count == 0))
+                {
+                    DissolveSession(old, convertSurvivorsToAttackMove: true);
+                }
+            }
 
             Vector3 alignedGoal = MapHeightQueries.GetAlignedPosition(goalWorld, onlyPositive: true);
 
@@ -444,7 +523,14 @@ namespace RegimentsTacticalOrders
 
             session.finalFacing = WPUtils.HorizontalLookAt(axisDir)._Y();
 
-            BuildTacticalBoundCrests(combatPlts, startCenter, alignedGoal, axisDir, totalDist, session.axisCrests);
+            if (precomputedCrests != null && precomputedCrests.Count >= 2)
+            {
+                session.axisCrests.AddRange(precomputedCrests);
+            }
+            else
+            {
+                BuildTacticalBoundCrests(combatPlts, startCenter, alignedGoal, axisDir, totalDist, session.axisCrests);
+            }
 
             // Clear streams and enqueue BoundingElementCommand on all participating platoons
             _suppressAbortCascade = true;
@@ -459,10 +545,12 @@ namespace RegimentsTacticalOrders
                     p.ai.AddCommand(new BoundingElementCommand(session, alignedGoal, mcp));
                 }
 
-                // Dispatch Element B onto Crest 0 (+58m right rail) to establish initial stationary hull-down overwatch!
+                // Dispatch Element B onto Crest 0 (+rail) to establish initial stationary hull-down overwatch!
                 Vector3 right = new Vector3(axisDir.z, 0f, -axisDir.x);
                 Vector3 crest0 = session.axisCrests[0];
-                Vector3 overwatchStartPt = MapHeightQueries.GetAlignedPosition(crest0 + right * 58f, onlyPositive: true);
+                bool anyCoy = combatPlts.Any(cp => cp.isCompany);
+                float initRail = anyCoy ? 110f : 58f;
+                Vector3 overwatchStartPt = MapHeightQueries.GetAlignedPosition(crest0 + right * initRail, onlyPositive: true);
                 if (session.elementB[0].path != null && !session.elementB[0].parameters.isHelicopter && !session.elementB[0].path.IsReachable(overwatchStartPt))
                     overwatchStartPt = crest0;
 
@@ -608,6 +696,7 @@ namespace RegimentsTacticalOrders
     public class BoundingOverwatchUserAction : ContextualMoveUserAction, IContextualUserAction
     {
         private static BoundingOverwatchUserAction _instance;
+        internal static BoundingOverwatchUserAction PeekInstance => _instance;
 
         public new static BoundingOverwatchUserAction instance
         {
@@ -632,6 +721,11 @@ namespace RegimentsTacticalOrders
         private LineRenderer _railBLine;
         private Material _railMat;
         private readonly List<Vector3> _previewCrests = new List<Vector3>(10);
+        private readonly List<PlatoonCore> _previewPlatoonsScratch = new List<PlatoonCore>(8);
+        private Vector3 _lastPreviewAimPos;
+        private Vector3 _lastPreviewStartPos;
+        private float _lastPreviewSolveTime;
+        private bool _hasValidPreview;
 
         public override bool SatisfiesEnterCondition()
         {
@@ -703,8 +797,8 @@ namespace RegimentsTacticalOrders
             }
 
             Vector3 aimPos = (moveState == eMoveState.Idle) ? CursorData.active.terrainPosition : terrainStartPosition;
-            var plts = BoundingOverwatchCoordinator.FilterEligibleCombatPlatoons(GameQueries.activePlayer.selection.list);
-            if (plts.Count < 2)
+            BoundingOverwatchCoordinator.FillEligibleCombatPlatoons(GameQueries.activePlayer.selection.list, _previewPlatoonsScratch);
+            if (_previewPlatoonsScratch.Count < 2)
             {
                 HideRails();
                 return;
@@ -720,29 +814,50 @@ namespace RegimentsTacticalOrders
                 return;
             }
 
-            Vector3 dir = delta / dist;
-            Vector3 right = new Vector3(dir.z, 0f, -dir.x);
-            BoundingOverwatchCoordinator.BuildTacticalBoundCrests(plts, start, aimPos, dir, dist, _previewCrests);
+            // Throttle bound crest solver to ~12.5 Hz when cursor moves > 8m (0 per-frame navmesh/GC churn when idle!)
+            float now = Time.unscaledTime;
+            bool needSolve = !_hasValidPreview
+                          || ((aimPos - _lastPreviewAimPos).sqrMagnitude > 64f && (now - _lastPreviewSolveTime) >= 0.08f)
+                          || ((start - _lastPreviewStartPos).sqrMagnitude > 100f && (now - _lastPreviewSolveTime) >= 0.15f)
+                          || (now - _lastPreviewSolveTime) >= 0.40f;
 
-            int n = _previewCrests.Count + 1;
-            _railALine.positionCount = n;
-            _railBLine.positionCount = n;
-            _railALine.SetPosition(0, MapHeightQueries.GetAlignedPosition(start - right * 55f, onlyPositive: true) + Vector3.up * 3f);
-            _railBLine.SetPosition(0, MapHeightQueries.GetAlignedPosition(start + right * 55f, onlyPositive: true) + Vector3.up * 3f);
-
-            for (int i = 0; i < _previewCrests.Count; i++)
+            if (needSolve)
             {
-                Vector3 c = _previewCrests[i];
-                _railALine.SetPosition(i + 1, MapHeightQueries.GetAlignedPosition(c - right * 55f, onlyPositive: true) + Vector3.up * 3f);
-                _railBLine.SetPosition(i + 1, MapHeightQueries.GetAlignedPosition(c + right * 55f, onlyPositive: true) + Vector3.up * 3f);
+                _lastPreviewAimPos = aimPos;
+                _lastPreviewStartPos = start;
+                _lastPreviewSolveTime = now;
+                _hasValidPreview = true;
+
+                Vector3 dir = delta / dist;
+                Vector3 right = new Vector3(dir.z, 0f, -dir.x);
+                bool anyCoy = false;
+                for (int i = 0; i < _previewPlatoonsScratch.Count; i++)
+                    if (_previewPlatoonsScratch[i].isCompany) { anyCoy = true; break; }
+                float railOff = anyCoy ? 110f : 55f;
+
+                BoundingOverwatchCoordinator.BuildTacticalBoundCrests(_previewPlatoonsScratch, start, aimPos, dir, dist, _previewCrests);
+
+                int n = _previewCrests.Count + 1;
+                _railALine.positionCount = n;
+                _railBLine.positionCount = n;
+                _railALine.SetPosition(0, MapHeightQueries.GetCoarseAlignedPosition(start - right * railOff, onlyPositive: true) + Vector3.up * 3f);
+                _railBLine.SetPosition(0, MapHeightQueries.GetCoarseAlignedPosition(start + right * railOff, onlyPositive: true) + Vector3.up * 3f);
+
+                for (int i = 0; i < _previewCrests.Count; i++)
+                {
+                    Vector3 c = _previewCrests[i];
+                    _railALine.SetPosition(i + 1, MapHeightQueries.GetCoarseAlignedPosition(c - right * railOff, onlyPositive: true) + Vector3.up * 3f);
+                    _railBLine.SetPosition(i + 1, MapHeightQueries.GetCoarseAlignedPosition(c + right * railOff, onlyPositive: true) + Vector3.up * 3f);
+                }
             }
 
-            _railALine.enabled = true;
-            _railBLine.enabled = true;
+            if (!_railALine.enabled) _railALine.enabled = true;
+            if (!_railBLine.enabled) _railBLine.enabled = true;
         }
 
         private void HideRails()
         {
+            _hasValidPreview = false;
             if (_railALine != null && _railALine.enabled) _railALine.enabled = false;
             if (_railBLine != null && _railBLine.enabled) _railBLine.enabled = false;
         }
@@ -756,19 +871,23 @@ namespace RegimentsTacticalOrders
         private void ParseReachableDestinations(IEnumerable<PltDestination> destinations, MoveCommandParameters mcp)
         {
             var list = destinations.ToList();
-            if (list.Count == 0)
+            if (list.Count < 2)
                 return;
 
             Vector3 goalCenter = Vector3.zero;
+            var reachablePlts = new List<PlatoonCore>(list.Count);
             for (int i = 0; i < list.Count; i++)
+            {
                 goalCenter += list[i].point;
+                if (list[i].plt != null)
+                    reachablePlts.Add(list[i].plt);
+            }
             goalCenter /= list.Count;
 
-            var sel = GameQueries.activePlayer?.selection?.list;
-            if (sel != null)
-            {
-                BoundingOverwatchCoordinator.EnsureInstance().StartBoundingSession(sel, goalCenter);
-            }
+            List<Vector3> reuseCrests = (_hasValidPreview && (goalCenter._XZ() - _lastPreviewAimPos._XZ()).sqrMagnitude < 225f && _previewCrests.Count >= 2)
+                ? _previewCrests
+                : null;
+            BoundingOverwatchCoordinator.EnsureInstance().StartBoundingSession(reachablePlts, goalCenter, reuseCrests);
         }
     }
 }

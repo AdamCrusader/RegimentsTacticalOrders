@@ -45,6 +45,8 @@ namespace RegimentsTacticalOrders
         private readonly Vector3 _assaultGoal;
         private readonly string _strikeLabel;
         private readonly bool _isSmoke;
+        private int _cachedTenths = -1;
+        private string _cachedBadgeText = "";
 
         public PlatoonCore Platoon => platoon;
         public bool IsShootAndScoot => false;
@@ -52,9 +54,21 @@ namespace RegimentsTacticalOrders
         public Vector3 CurrentDestination => _assaultGoal;
         public Vector3 EstimatedFallbackPoint => _assaultGoal;
 
-        public string StatusBadgeText => _isSmoke
-            ? $"⏱ TOT SMOKE ({Mathf.Max(0f, _remainingHoldSeconds):F1}s)"
-            : $"⏱ TOT SAFE HOLD ({Mathf.Max(0f, _remainingHoldSeconds):F1}s)";
+        public string StatusBadgeText
+        {
+            get
+            {
+                int tenths = Mathf.Max(0, Mathf.RoundToInt(_remainingHoldSeconds * 10f));
+                if (tenths != _cachedTenths)
+                {
+                    _cachedTenths = tenths;
+                    _cachedBadgeText = _isSmoke
+                        ? $"⏱ TOT SMOKE ({tenths * 0.1f:F1}s)"
+                        : $"⏱ TOT SAFE HOLD ({tenths * 0.1f:F1}s)";
+                }
+                return _cachedBadgeText;
+            }
+        }
 
         public float RemainingHoldSeconds => _remainingHoldSeconds;
 
@@ -202,9 +216,10 @@ namespace RegimentsTacticalOrders
             if (aimingCompatibleCua
                 && InputStateController.active != null
                 && !InputStateController.active.isInputDisabled
-                && !TacticalEventBus.IsAnyModifierHeld())
+                && TacticalEventBus.IsMainHudVisible()
+                && !TacticalEventBus.IsAnyModifierIncludingShiftHeld())
             {
-                KeyCode totKey = Plugin.TotSyncArmHotkey != null ? Plugin.TotSyncArmHotkey.Value : KeyCode.T;
+                KeyCode totKey = Plugin.TotSyncArmHotkey != null ? Plugin.TotSyncArmHotkey.Value : KeyCode.L;
                 if (totKey != KeyCode.None && Input.GetKeyDown(totKey))
                 {
                     _totArmedToggle = !_totArmedToggle;
@@ -213,15 +228,29 @@ namespace RegimentsTacticalOrders
             }
         }
 
-        private static bool IsCompatibleAssaultOrMoveCuaActive()
+        internal static bool IsCompatibleAssaultOrMoveCuaActive()
         {
-            if (AttackMoveUserAction.instance != null && AttackMoveUserAction.instance.hasContext)
+            if (!GameQueries.isInScene)
+                return false;
+            if (ShootAndScootUserAction.PeekInstance != null && ShootAndScootUserAction.PeekInstance.hasContext)
                 return true;
-            if (ShootAndScootUserAction.instance != null && ShootAndScootUserAction.instance.hasContext)
+            if (MaskedMoveUserAction.PeekInstance != null && MaskedMoveUserAction.PeekInstance.hasContext)
                 return true;
-            if (MaskedMoveUserAction.instance != null && MaskedMoveUserAction.instance.hasContext)
+            var am = InputStateController.active?.currentContext as AttackMoveUserAction;
+            if ((object)am != null && am.hasContext)
                 return true;
             return false;
+        }
+
+        private static bool IsAltTotSnapAllowedOnCurrentMode()
+        {
+            // Alt-click TOT snap is ONLY allowed on vanilla Attack-Move/Assault where Alt has NO competing meaning
+            // (never on Shoot & Scoot where Alt = Hull-Down Firing Crest Snap, or Masked Move where Alt = Attack-Move posture!)
+            if (ShootAndScootUserAction.PeekInstance != null && ShootAndScootUserAction.PeekInstance.hasContext)
+                return false;
+            if (MaskedMoveUserAction.PeekInstance != null && MaskedMoveUserAction.PeekInstance.hasContext)
+                return false;
+            return true;
         }
 
         public ActiveFriendlyStrikeRecord RegisterArtyTacAid(ArtyTacAidController ctrl)
@@ -519,7 +548,9 @@ namespace RegimentsTacticalOrders
             if (!isSupportedOrder)
                 return;
 
-            bool altHeld = Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt);
+            // Only allow passive Alt-click TOT on AttackMove/MoveToContact/Assault (NEVER on ShootAndScootOrder where Alt = Firing Crest Snap!)
+            bool altSnapAllowed = !(order is ShootAndScootOrder) && IsAltTotSnapAllowedOnCurrentMode();
+            bool altHeld = altSnapAllowed && (Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt));
             if (!_totArmedToggle && !altHeld)
                 return;
 
@@ -545,6 +576,51 @@ namespace RegimentsTacticalOrders
             if (_totArmedToggle && order.platoons != null && order.platoons.Count > 0 && order.platoons[order.platoons.Count - 1] == platoon)
             {
                 _totArmedToggle = false;
+            }
+        }
+
+        /// <summary>
+        /// Enqueues WaitForTotCommand ahead of Masked Move waypoints (which bypass AbstractOrder) when TOT Sync ([L]) is armed!
+        /// Uses the actual masked detour route length so dead-ground detours arrive right on time.
+        /// </summary>
+        internal void TryEnqueueWaitForTotOnMaskedRoute(
+            List<PlatoonCore> validPlatoons,
+            Vector3 clickedGoalWorld,
+            MaskedRouteResult route,
+            bool isAdditive)
+        {
+            if (Plugin.EnableTotSync != null && !Plugin.EnableTotSync.Value)
+                return;
+            if (!_totArmedToggle || validPlatoons == null || validPlatoons.Count == 0 || !route.valid || route.waypoints == null || route.waypoints.Count == 0)
+                return;
+
+            Vector3 finalGoal = route.waypoints[route.waypoints.Count - 1].worldPos;
+            ActiveFriendlyStrikeRecord strike = FindMatchingStrikeNear(clickedGoalWorld, 460f)
+                                             ?? FindMatchingStrikeNear(finalGoal, 460f);
+            _totArmedToggle = false;
+            if (strike == null)
+                return;
+
+            float remainingUntilSync = strike.targetSyncArrivalGameTime - Time.time;
+            if (remainingUntilSync <= 0.35f)
+                return;
+
+            float standOff = strike.category == eTotStrikeCategory.SmokeScreen ? 140f : strike.safeStandOffRadiusMeters;
+            float effectiveRouteMeters = Mathf.Max(0f, route.totalDistanceMeters - standOff);
+            bool isSmoke = strike.category == eTotStrikeCategory.SmokeScreen;
+
+            for (int i = 0; i < validPlatoons.Count; i++)
+            {
+                PlatoonCore plt = validPlatoons[i];
+                if ((object)plt == null || !plt.isNotNull) continue;
+
+                float speedMps = EstimateEffectivePlatoonSpeedMps(plt);
+                float travelSec = effectiveRouteMeters / Mathf.Max(2.0f, speedMps);
+                float holdSec = remainingUntilSync - travelSec;
+                if (holdSec > 0.25f)
+                {
+                    plt.ai.AddCommand(new WaitForTotCommand(holdSec, finalGoal, strike.label, isSmoke));
+                }
             }
         }
 
@@ -593,30 +669,43 @@ namespace RegimentsTacticalOrders
 
             Camera cam = null;
             try { cam = CameraMarkerManager.GetCamera(eCameraMarkers.Main); } catch { }
-            if (cam == null) cam = Camera.main;
-            if (cam == null) return;
+            if ((object)cam == null) cam = Camera.main;
+            if ((object)cam == null) return;
 
-            EnsureStyles();
-            Vector3 sp = cam.WorldToScreenPoint(CursorData.active.terrainPosition + Vector3.up * 8f);
-            if (sp.z <= 1f) return;
+            float scale = TacticalUiScaler.GetScale();
+            if (!TacticalUiScaler.TryProjectWorldToScaledGui(cam, CursorData.active.terrainPosition + Vector3.up * 8f, scale, out Vector2 gp))
+                return;
 
-            string msg;
-            if (nearStrike != null)
+            TacticalUiScaler.BeginScaledGui(out Matrix4x4 prevMatrix, out _, out _, out _);
+            try
             {
-                float rem = Mathf.Max(0f, nearStrike.targetSyncArrivalGameTime - Time.time);
-                string kindTag = nearStrike.category == eTotStrikeCategory.SmokeScreen ? "SMOKE BLOOM" : "HE SAFE END";
-                string armTag = _totArmedToggle ? "<color=#6CE89E><b>⏱ TOT ARMED</b></color>" : "<color=#F5BC54><b>[Press T or Hold ALT = TOT Sync]</b></color>";
-                msg = $"{armTag}  •  <color=#CFD6E0>{nearStrike.label} ({kindTag} in {rem:F1}s)</color>";
-            }
-            else
-            {
-                msg = "<color=#6CE89E><b>⏱ TOT SYNC ARMED ([T] to Disarm)</b></color>  •  <color=#AAB4C2>Aim near an active strike ring</color>";
-            }
+                EnsureStyles();
+                KeyCode totKey = Plugin.TotSyncArmHotkey != null ? Plugin.TotSyncArmHotkey.Value : KeyCode.L;
+                string msg;
+                if (nearStrike != null)
+                {
+                    float rem = Mathf.Max(0f, nearStrike.targetSyncArrivalGameTime - Time.time);
+                    string kindTag = nearStrike.category == eTotStrikeCategory.SmokeScreen ? "SMOKE BLOOM" : "HE SAFE END";
+                    string prompt = IsAltTotSnapAllowedOnCurrentMode()
+                        ? $"<color=#F5BC54><b>[Press {totKey} or Hold ALT = TOT Sync]</b></color>"
+                        : $"<color=#F5BC54><b>[Press {totKey} = TOT Sync]</b></color>";
+                    string armTag = _totArmedToggle ? "<color=#6CE89E><b>⏱ TOT ARMED</b></color>" : prompt;
+                    msg = $"{armTag}  •  <color=#CFD6E0>{nearStrike.label} ({kindTag} in {rem:F1}s)</color>";
+                }
+                else
+                {
+                    msg = $"<color=#6CE89E><b>⏱ TOT SYNC ARMED ([{totKey}] to Disarm)</b></color>  •  <color=#AAB4C2>Aim near an active strike ring</color>";
+                }
 
-            Rect r = new Rect(sp.x - 205f, Screen.height - sp.y - 54f, 410f, 21f);
-            GUI.DrawTexture(r, _pillBgTex);
-            GUI.DrawTexture(new Rect(r.x, r.y, r.width, 1.5f), _pillBorderTex);
-            GUI.Label(r, msg, _pillStyle);
+                Rect r = TacticalUiScaler.ResolveNonOverlappingWorldPillRect(new Rect(gp.x - 210f, gp.y - 54f, 420f, 22f));
+                GUI.DrawTexture(r, _pillBgTex);
+                GUI.DrawTexture(new Rect(r.x, r.y, r.width, 1.5f), _pillBorderTex);
+                GUI.Label(r, msg, _pillStyle);
+            }
+            finally
+            {
+                GUI.matrix = prevMatrix;
+            }
         }
 
         private void EnsureStyles()
@@ -685,6 +774,26 @@ namespace RegimentsTacticalOrders
         {
             // Runs right after ClearCommands(platoon) and right BEFORE concrete Order subclasses call platoon.ai.AddCommand(cmd)!
             TotSyncManager.EnsureInstance().TryEnqueueWaitForTotBeforeOrder(__instance, platoon);
+        }
+    }
+
+    [HarmonyPatch(typeof(birdseye.Regiments.GUI.PlayerGUI.Command.CommandButtonController), "Update")]
+    internal static class TotSyncBlockConflictingButtonHotkeyPatch
+    {
+        private static bool Prefix(birdseye.Regiments.GUI.PlayerGUI.Command.CommandButtonController __instance)
+        {
+            // Safeguard: If a user manually binds TotSyncArmHotkey to a key shared by a CommandPanel button (e.g. T = ArtyAttack),
+            // prevent that CommandButtonController from stealing the keypress while actively plotting a TOT-compatible move/assault order!
+            if ((object)__instance != null
+                && Plugin.TotSyncArmHotkey != null
+                && __instance.hotkeyCode != KeyCode.None
+                && __instance.hotkeyCode == Plugin.TotSyncArmHotkey.Value
+                && TotSyncManager.IsCompatibleAssaultOrMoveCuaActive()
+                && Input.GetKeyDown(__instance.hotkeyCode))
+            {
+                return false;
+            }
+            return true;
         }
     }
 }
