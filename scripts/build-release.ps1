@@ -15,19 +15,20 @@ Push-Location $RepoRoot
 try {
     Write-Host "=== Regiments Tactical Orders Release Builder ===" -ForegroundColor Cyan
 
-    # 1. Verify single-source version match between .csproj and Plugin.cs
-    [xml]$csprojXml = Get-Content (Join-Path $RepoRoot "RegimentsTacticalOrders.csproj")
-    $csprojVersion = ($csprojXml.Project.PropertyGroup.Version | Select-Object -First 1).Trim()
+    # 1. Verify single-source version match between Directory.Build.props and Plugin.cs
+    [xml]$propsXml = Get-Content (Join-Path $RepoRoot "Directory.Build.props")
+    $modVerNode = $propsXml.Project.PropertyGroup.ModReleaseVersion | Select-Object -First 1
+    $propsVersion = if ($modVerNode -is [System.Xml.XmlElement]) { $modVerNode.InnerText.Trim() } else { ([string]$modVerNode).Trim() }
     $pluginContent = Get-Content (Join-Path $RepoRoot "Plugin.cs") -Raw
     if ($pluginContent -notmatch 'PluginVersion\s*=\s*"([^"]+)"') {
         throw "Could not parse PluginVersion from Plugin.cs"
     }
     $pluginVersion = $Matches[1].Trim()
-    if ($csprojVersion -ne $pluginVersion) {
-        throw "Version mismatch: RegimentsTacticalOrders.csproj ($csprojVersion) != Plugin.cs ($pluginVersion)"
+    if ($propsVersion -ne $pluginVersion) {
+        throw "Version mismatch: Directory.Build.props ($propsVersion) != Plugin.cs ($pluginVersion)"
     }
-    $Version = $csprojVersion
-    Write-Host "[1/8] Verified version: v$Version" -ForegroundColor Green
+    $Version = $propsVersion
+    Write-Host "[1/8] Verified single-source version: v$Version" -ForegroundColor Green
 
     # 2. Ensure & verify BepInEx 5.4.23.6 (win_x64)
     $ExpectedBepInExSha256 = "6C57A714A892EFB4E9E1FEF63D608A3391F30EC984031C465404E4EE381A0755"
@@ -236,6 +237,12 @@ try {
 
         $BuiltSetupExe = Join-Path $RepoRoot "installer\bin\Release\net472\RegimentsTacticalOrders_Setup.exe"
         Copy-Item -Path $BuiltSetupExe -Destination $SetupExe -Force
+
+        # Verify Setup.exe PE FileVersion matches Directory.Build.props Version
+        $setupPeVer = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($SetupExe).FileVersion
+        if ($setupPeVer -notlike "$Version*") {
+            throw "Setup.exe PE FileVersion ($setupPeVer) does not match Directory.Build.props version ($Version)."
+        }
 
         # Remove legacy pre-packaging zip if present
         $LegacyZip = Join-Path $ReleaseDir "RegimentsTacticalOrders_v${Version}.zip"

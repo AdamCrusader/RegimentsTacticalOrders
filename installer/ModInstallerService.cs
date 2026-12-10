@@ -41,8 +41,42 @@ namespace RegimentsTacticalOrders.Installer
     public sealed class ModInstallerService
     {
         public const string EmbeddedPayloadResourceName = "RegimentsTacticalOrders.Installer.payload.zip";
-        public const string BundledModVersion = "2.2.1";
+        public static string BundledModVersion { get; } = ResolveAssemblyModVersion(typeof(ModInstallerService).Assembly);
         public const string BundledBepInExVersion = "5.4.23.6";
+
+        public static string ResolveAssemblyModVersion(Assembly assembly)
+        {
+            if (assembly != null)
+            {
+                var infoAttr = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>();
+                if (!string.IsNullOrWhiteSpace(infoAttr?.InformationalVersion))
+                    return NormalizeVersionString(infoAttr.InformationalVersion);
+
+                var fileAttr = assembly.GetCustomAttribute<AssemblyFileVersionAttribute>();
+                if (!string.IsNullOrWhiteSpace(fileAttr?.Version))
+                    return NormalizeVersionString(fileAttr.Version);
+
+                Version asmVer = assembly.GetName().Version;
+                if (asmVer != null)
+                    return NormalizeVersionString(asmVer.ToString());
+            }
+
+            return "2.2.1";
+        }
+
+        private static string NormalizeVersionString(string ver)
+        {
+            ver = ver.Trim();
+            int plusIdx = ver.IndexOf('+');
+            if (plusIdx > 0)
+                ver = ver.Substring(0, plusIdx);
+
+            string[] parts = ver.Split('.');
+            if (parts.Length == 4 && parts[3] == "0")
+                return $"{parts[0]}.{parts[1]}.{parts[2]}";
+
+            return ver;
+        }
 
         private const string ModDllFileName = "RegimentsTacticalOrders.dll";
         private const string ModLicenseFileName = "RegimentsTacticalOrders.THIRD_PARTY_LICENSES.txt";
@@ -169,13 +203,18 @@ namespace RegimentsTacticalOrders.Installer
                             "Installer payload resource is missing from this build. Please download the official release package.");
                     }
 
+                    Dictionary<string, long> extractedExpectedSizes;
                     using (var archive = new ZipArchive(payloadStream, ZipArchiveMode.Read))
                     {
-                        ExtractPayloadArchive(archive, root);
+                        extractedExpectedSizes = ExtractPayloadArchive(archive, root);
                     }
+
+                    string sizeVerifyError = VerifyExtractedFileSizes(extractedExpectedSizes);
+                    if (!string.IsNullOrEmpty(sizeVerifyError))
+                        return OperationResult.Fail(sizeVerifyError);
                 }
 
-                // Post-install verification
+                // Post-install required file & non-zero size verification
                 string[] requiredFiles =
                 {
                     Path.Combine(root, "winhttp.dll"),
@@ -186,8 +225,9 @@ namespace RegimentsTacticalOrders.Installer
 
                 foreach (string required in requiredFiles)
                 {
-                    if (!File.Exists(required))
-                        return OperationResult.Fail($"Install verification failed: expected file missing ({Path.GetFileName(required)}).");
+                    var fi = new FileInfo(required);
+                    if (!fi.Exists || fi.Length <= 0)
+                        return OperationResult.Fail($"Install verification failed: expected file missing or empty ({Path.GetFileName(required)}).");
                 }
 
                 return OperationResult.Ok(
@@ -286,8 +326,26 @@ namespace RegimentsTacticalOrders.Installer
             }
         }
 
-        private static void ExtractPayloadArchive(ZipArchive archive, string gameRoot)
+        public static string VerifyExtractedFileSizes(IReadOnlyDictionary<string, long> expectedSizes)
         {
+            if (expectedSizes == null)
+                return null;
+
+            foreach (var kvp in expectedSizes)
+            {
+                var fi = new FileInfo(kvp.Key);
+                if (!fi.Exists)
+                    return $"Install verification failed: extracted file missing ({Path.GetFileName(kvp.Key)}).";
+                if (fi.Length != kvp.Value)
+                    return $"Install verification failed: file size mismatch on {Path.GetFileName(kvp.Key)} (expected {kvp.Value} bytes, found {fi.Length} bytes).";
+            }
+
+            return null;
+        }
+
+        private static Dictionary<string, long> ExtractPayloadArchive(ZipArchive archive, string gameRoot)
+        {
+            var expectedSizes = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
             string fullRoot = Path.GetFullPath(gameRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
             string rootPrefix = fullRoot + Path.DirectorySeparatorChar;
 
@@ -329,19 +387,82 @@ namespace RegimentsTacticalOrders.Installer
                 {
                     src.CopyTo(dst);
                 }
+
+                expectedSizes[destPath] = entry.Length;
             }
+
+            return expectedSizes;
+        }
+
+        public static IReadOnlyList<string> EnumerateOtherDllsResilient(
+            string rootDirectory,
+            Func<string, bool> directoryExists,
+            Func<string, IEnumerable<string>> getFilesInDirectory,
+            Func<string, IEnumerable<string>> getSubdirectories)
+        {
+            var results = new List<string>();
+            if (string.IsNullOrWhiteSpace(rootDirectory))
+                return results;
+
+            try
+            {
+                if (!directoryExists(rootDirectory))
+                    return results;
+            }
+            catch
+            {
+                return results;
+            }
+
+            var queue = new Queue<string>();
+            queue.Enqueue(rootDirectory);
+
+            while (queue.Count > 0)
+            {
+                string current = queue.Dequeue();
+
+                try
+                {
+                    foreach (string dll in getFilesInDirectory(current))
+                    {
+                        if (!string.IsNullOrWhiteSpace(dll)
+                            && dll.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)
+                            && !Path.GetFileName(dll).Equals(ModDllFileName, StringComparison.OrdinalIgnoreCase))
+                        {
+                            results.Add(dll);
+                        }
+                    }
+                }
+                catch
+                {
+                    // Skip unreadable folder without aborting sibling folders
+                }
+
+                try
+                {
+                    foreach (string sub in getSubdirectories(current))
+                    {
+                        if (!string.IsNullOrWhiteSpace(sub))
+                            queue.Enqueue(sub);
+                    }
+                }
+                catch
+                {
+                    // Skip unreadable subfolder listing without aborting sibling folders
+                }
+            }
+
+            return results;
         }
 
         private static void CollectOtherDlls(string directory, List<string> target)
         {
-            if (!Directory.Exists(directory))
-                return;
-
-            foreach (string dll in Directory.GetFiles(directory, "*.dll", SearchOption.AllDirectories))
-            {
-                if (!Path.GetFileName(dll).Equals(ModDllFileName, StringComparison.OrdinalIgnoreCase))
-                    target.Add(dll);
-            }
+            IReadOnlyList<string> found = EnumerateOtherDllsResilient(
+                directory,
+                Directory.Exists,
+                dir => Directory.GetFiles(dir, "*.dll", SearchOption.TopDirectoryOnly),
+                dir => Directory.GetDirectories(dir, "*", SearchOption.TopDirectoryOnly));
+            target.AddRange(found);
         }
 
         private static string TryReadModVersion(string modDllPath)
@@ -354,18 +475,7 @@ namespace RegimentsTacticalOrders.Installer
                     ver = info.ProductVersion;
 
                 if (!string.IsNullOrWhiteSpace(ver))
-                {
-                    ver = ver.Trim();
-                    int plusIdx = ver.IndexOf('+');
-                    if (plusIdx > 0)
-                        ver = ver.Substring(0, plusIdx);
-
-                    string[] parts = ver.Split('.');
-                    if (parts.Length == 4 && parts[3] == "0")
-                        return $"{parts[0]}.{parts[1]}.{parts[2]}";
-
-                    return ver;
-                }
+                    return NormalizeVersionString(ver);
             }
             catch { }
 

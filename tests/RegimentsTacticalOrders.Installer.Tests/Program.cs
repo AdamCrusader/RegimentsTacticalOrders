@@ -107,6 +107,10 @@ namespace RegimentsTacticalOrders.Installer.Tests
                 ("Test_InstallAndFullUninstall_RemovesRealBepInExGitChangelogFormat", Test_InstallAndFullUninstall_RemovesRealBepInExGitChangelogFormat),
                 ("Test_InstallOrUpdate_OverwritesReadOnlyExistingPluginDll", Test_InstallOrUpdate_OverwritesReadOnlyExistingPluginDll),
                 ("Test_InstallerForm_PreservesAutoDetectedSourceLabel", Test_InstallerForm_PreservesAutoDetectedSourceLabel),
+                ("Test_SelectValidGogInstallDir_SkipsStaleGogKeyAndFindsValidSecondEntry", Test_SelectValidGogInstallDir_SkipsStaleGogKeyAndFindsValidSecondEntry),
+                ("Test_CollectOtherDlls_ContinuesSafelyWhenSubfolderEnumerationFails", Test_CollectOtherDlls_ContinuesSafelyWhenSubfolderEnumerationFails),
+                ("Test_InstallOrUpdate_VerifiesExtractedFileByteSizesAndDetectsMismatch", Test_InstallOrUpdate_VerifiesExtractedFileByteSizesAndDetectsMismatch),
+                ("Test_BundledModVersion_ReadsFromAssemblyMetadataSingleSource", Test_BundledModVersion_ReadsFromAssemblyMetadataSingleSource),
             };
 
             int passed = 0;
@@ -565,6 +569,89 @@ namespace RegimentsTacticalOrders.Installer.Tests
                     Assert.Contains("(Steam)", form.CurrentValidationText);
                 }
             }
+        }
+
+        private static void Test_SelectValidGogInstallDir_SkipsStaleGogKeyAndFindsValidSecondEntry()
+        {
+            using (var tmp = new TempDirectory())
+            {
+                string staleDir = Path.Combine(tmp.Path, "UninstalledGogRegiments");
+                Directory.CreateDirectory(staleDir); // leftover empty dir from uninstalled GOG copy
+
+                string validGogRoot = CreateFakeRegimentsRoot(tmp.Path, "GogRegimentsActive");
+
+                var entries = new[]
+                {
+                    (GameName: "SomeOtherGame", Exe: @"C:\GOG\Other\Other.exe", Path: @"C:\GOG\Other"),
+                    (GameName: "Regiments", Exe: Path.Combine(staleDir, "Regiments.exe"), Path: staleDir),
+                    (GameName: "Regiments", Exe: Path.Combine(validGogRoot, "Regiments.exe"), Path: "\"" + validGogRoot + "\"")
+                };
+
+                string selected = GameLocator.SelectValidGogInstallDir(entries);
+                Assert.Equal(Path.GetFullPath(validGogRoot), Path.GetFullPath(selected));
+            }
+        }
+
+        private static void Test_CollectOtherDlls_ContinuesSafelyWhenSubfolderEnumerationFails()
+        {
+            var found = ModInstallerService.EnumerateOtherDllsResilient(
+                rootDirectory: @"C:\Fake\BepInEx\plugins",
+                directoryExists: _ => true,
+                getFilesInDirectory: dir =>
+                {
+                    if (dir.EndsWith("LockedSubfolder", StringComparison.OrdinalIgnoreCase))
+                        throw new UnauthorizedAccessException("Simulated restricted ACL");
+                    if (dir.EndsWith("GoodMod", StringComparison.OrdinalIgnoreCase))
+                        return new[] { @"C:\Fake\BepInEx\plugins\GoodMod\GoodMod.dll" };
+                    return new[] { @"C:\Fake\BepInEx\plugins\RegimentsTacticalOrders.dll" };
+                },
+                getSubdirectories: dir =>
+                {
+                    if (dir.EndsWith("plugins", StringComparison.OrdinalIgnoreCase))
+                        return new[] { @"C:\Fake\BepInEx\plugins\LockedSubfolder", @"C:\Fake\BepInEx\plugins\GoodMod" };
+                    if (dir.EndsWith("LockedSubfolder", StringComparison.OrdinalIgnoreCase))
+                        throw new UnauthorizedAccessException("Simulated restricted ACL");
+                    return Array.Empty<string>();
+                });
+
+            Assert.Equal(1, found.Count);
+            Assert.Equal(@"C:\Fake\BepInEx\plugins\GoodMod\GoodMod.dll", found[0]);
+        }
+
+        private static void Test_InstallOrUpdate_VerifiesExtractedFileByteSizesAndDetectsMismatch()
+        {
+            using (var tmp = new TempDirectory())
+            {
+                string gameRoot = CreateFakeRegimentsRoot(tmp.Path);
+                ModInstallerService svc = CreateTestService();
+                OperationResult res = svc.InstallOrUpdate(gameRoot);
+                Assert.True(res.Success, res.Message);
+
+                string modDll = Path.Combine(gameRoot, "BepInEx", "plugins", "RegimentsTacticalOrders.dll");
+                long actualLen = new FileInfo(modDll).Length;
+                Assert.True(actualLen > 0);
+
+                var validExpectations = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase)
+                {
+                    [modDll] = actualLen
+                };
+                Assert.Equal(null, ModInstallerService.VerifyExtractedFileSizes(validExpectations));
+
+                // Simulate truncated file (wrong byte count)
+                var mismatchExpectations = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase)
+                {
+                    [modDll] = actualLen + 128
+                };
+                string err = ModInstallerService.VerifyExtractedFileSizes(mismatchExpectations);
+                Assert.Contains("size mismatch", err);
+            }
+        }
+
+        private static void Test_BundledModVersion_ReadsFromAssemblyMetadataSingleSource()
+        {
+            string resolved = ModInstallerService.ResolveAssemblyModVersion(typeof(ModInstallerService).Assembly);
+            Assert.Equal(ModInstallerService.BundledModVersion, resolved);
+            Assert.Equal("2.2.1", resolved);
         }
     }
 }

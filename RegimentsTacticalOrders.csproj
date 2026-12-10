@@ -6,13 +6,11 @@
     <TargetFramework>net472</TargetFramework>
     <AssemblyName>RegimentsTacticalOrders</AssemblyName>
     <RootNamespace>RegimentsTacticalOrders</RootNamespace>
-    <Version>2.2.1</Version>
-    <AssemblyVersion>2.2.1.0</AssemblyVersion>
-    <FileVersion>2.2.1.0</FileVersion>
     <LangVersion>latest</LangVersion>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <DebugType>none</DebugType>
     <DeployToGame Condition="'$(DeployToGame)' == ''">true</DeployToGame>
+    <DefaultItemExcludes>$(DefaultItemExcludes);installer\**;tests\**;decompiled\**;.worktrees\**;.superpowers\**;vendor\**;Release\**</DefaultItemExcludes>
 
     <GameDir Condition="'$(GameDir)' == '' and '$(REGIMENTS_DIR)' != ''">$(REGIMENTS_DIR)</GameDir>
     <GameDir Condition="'$(GameDir)' == '' and Exists('C:\Program Files (x86)\Steam\steamapps\common\Regiments\Regiments.exe')">C:\Program Files (x86)\Steam\steamapps\common\Regiments</GameDir>
@@ -27,12 +25,9 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Remove="installer\**" />
-    <Compile Remove="tests\**" />
-    <EmbeddedResource Remove="installer\**" />
-    <EmbeddedResource Remove="tests\**" />
-    <None Remove="installer\**" />
-    <None Remove="tests\**" />
+    <Compile Remove="installer\**;tests\**;decompiled\**;.worktrees\**;.superpowers\**;vendor\**;Release\**" />
+    <EmbeddedResource Remove="installer\**;tests\**;decompiled\**;.worktrees\**;.superpowers\**;vendor\**;Release\**" />
+    <None Remove="installer\**;tests\**;decompiled\**;.worktrees\**;.superpowers\**;vendor\**;Release\**" />
   </ItemGroup>
 
   <ItemGroup>

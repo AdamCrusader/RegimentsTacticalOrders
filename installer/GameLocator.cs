@@ -381,8 +381,34 @@ namespace RegimentsTacticalOrders.Installer
             return null;
         }
 
+        public static string SelectValidGogInstallDir(IEnumerable<(string GameName, string Exe, string Path)> gogEntries)
+        {
+            if (gogEntries == null)
+                return null;
+
+            foreach (var entry in gogEntries)
+            {
+                string gameName = entry.GameName ?? string.Empty;
+                string exe = entry.Exe ?? string.Empty;
+                string rawPath = entry.Path ?? string.Empty;
+
+                if ((gameName.Equals("Regiments", StringComparison.OrdinalIgnoreCase)
+                     || exe.EndsWith(ExeFileName, StringComparison.OrdinalIgnoreCase))
+                    && !string.IsNullOrWhiteSpace(rawPath))
+                {
+                    string candidate = rawPath.Trim().Trim('"').Trim();
+                    if (HasCompleteGameSignature(candidate))
+                        return candidate;
+                }
+            }
+
+            return null;
+        }
+
         private static string TryFindGogInstallDir()
         {
+            var entries = new List<(string GameName, string Exe, string Path)>();
+
             foreach (RegistryView view in new[] { RegistryView.Registry32, RegistryView.Registry64 })
             {
                 try
@@ -395,26 +421,24 @@ namespace RegimentsTacticalOrders.Installer
 
                         foreach (string id in gogGames.GetSubKeyNames())
                         {
-                            using (RegistryKey gameKey = gogGames.OpenSubKey(id))
+                            try
                             {
-                                string gameName = gameKey?.GetValue("gameName") as string ?? string.Empty;
-                                string exe = gameKey?.GetValue("exe") as string ?? string.Empty;
-                                string path = gameKey?.GetValue("path") as string ?? string.Empty;
-
-                                if ((gameName.Equals("Regiments", StringComparison.OrdinalIgnoreCase)
-                                     || exe.EndsWith(ExeFileName, StringComparison.OrdinalIgnoreCase))
-                                    && !string.IsNullOrWhiteSpace(path))
+                                using (RegistryKey gameKey = gogGames.OpenSubKey(id))
                                 {
-                                    return path.Trim().Trim('"');
+                                    string gameName = gameKey?.GetValue("gameName") as string ?? string.Empty;
+                                    string exe = gameKey?.GetValue("exe") as string ?? string.Empty;
+                                    string path = gameKey?.GetValue("path") as string ?? string.Empty;
+                                    entries.Add((gameName, exe, path));
                                 }
                             }
+                            catch { }
                         }
                     }
                 }
                 catch { }
             }
 
-            return null;
+            return SelectValidGogInstallDir(entries);
         }
     }
 }
