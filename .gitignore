@@ -1,0 +1,12 @@
+﻿bin/
+obj/
+.vs/
+vendor/
+decompiled/
+Release/
+.superpowers/
+.worktrees/
+*.user
+*.suo
+*.log
+Directory.Build.props.user
