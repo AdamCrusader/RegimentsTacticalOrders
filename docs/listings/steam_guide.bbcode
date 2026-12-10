@@ -1,0 +1,49 @@
+[h1]Regiments Tactical Orders & NATO Vision Overlay (v2.2.1)[/h1]
+A lightweight tactical QoL, 3D vector NATO situational-awareness map, and platoon order-automation mod for [b]Regiments[/b] — with both a [b]1-Click Windows Installer/Uninstaller[/b] and a [b]Single Drop-In All-in-One ZIP[/b] (works on Windows & Steam Deck).
+
+[hr][/hr]
+
+[h2]Download & 1-Minute Installation[/h2]
+[b]Official Open-Source Release Page (GitHub — No Account Required):[/b]
+https://github.com/AdamCrusader/RegimentsTacticalOrders/releases/latest
+
+[b]BepInEx 5.4.23.6 (x64)[/b] is already bundled inside both downloads, and your campaign/operational save files are never modified:
+
+[b]Option A — 1-Click Windows Installer & Uninstaller (Easiest)[/b]
+[olist]
+[*]Download [b]RegimentsTacticalOrders_v2.2.1_Setup.exe[/b] and run it. [i](If Windows SmartScreen appears on the unsigned open-source EXE, click More info -> Run anyway, or use Option B's ZIP below.)[/i]
+[*]Setup automatically finds your Steam [i]Regiments[/i] folder across all drives. Click [b]Install Mod[/b].
+[*]Launch [b]Regiments[/b] through Steam! Run Setup again anytime to [b]Update[/b] or [b]Uninstall[/b] in one click.
+[/olist]
+
+[b]Option B — Single Drop-In ZIP (No EXE / Manual / Steam Deck)[/b]
+[olist]
+[*]Download [b]RegimentsTacticalOrders_v2.2.1_AllInOne.zip[/b].
+[*]In Steam, right-click [b]Regiments -> Manage -> Browse local files[/b].
+[*]Extract all files from the ZIP directly into that [code]Regiments[/code] folder (next to [code]Regiments.exe[/code]).
+[*][b]Steam Deck / Linux Proton:[/b] Under [i]Regiments -> Properties -> Launch Options[/i], paste:
+[code]WINEDLLOVERRIDES="winhttp=n,b" %command%[/code]
+[/olist]
+
+[hr][/hr]
+
+[h2]What the Mod Adds (Default Hotkeys + 3 New HUD Buttons)[/h2]
+[list]
+[*][b]Tap [U] (or Hold [U] while Off to Peek) — True-Vector 3D NATO Vision & Threat Map:[/b]
+Uses the game's authentic 3D terrain elevation, forest/urban cover density, hedgerow penalties, night-vision ratings, and active smoke screens to draw crisp 3D vector contour lines, inward NATO hachure ticks, and world-tiled diagonal stealth cover hatching ([b]0.42 MB VRAM[/b], [b]0% CPU while paused[/b]). Automatically switches Red Kill-Zones to treetop AA/SAM threats when a friendly Helicopter is selected!
+[*][b][Shift + U] / [F8] / Right-Click HUD Button — Live In-Game Settings Panel:[/b]
+1-click styles ([i]Subtle[/i], [i]Bold NATO[/i], [i]Lines+Ticks 0% Fill[/i], [i]Soft Wash[/i]) plus live sliders for line thickness, brightness, opacity, camera spotlight radius, order-plotting auto-dim, and performance presets ([i]Low[/i] to [i]Ultra[/i]).
+[*][b][Y] — Shoot & Scoot ("Silent Scoot"):[/b]
+Advances until in range, waits 1.5s after the first shot so the whole platoon finishes its opening volley, then switches to [i]Hold Fire[/i] while reversing (frontal armor forward) to break enemy contact immediately.
+[*][b][G] — Spot & Pull Back:[/b]
+Recon/armor advances until an enemy is spotted, then automatically reverses outside enemy direct-fire range + safety buffer (180m default).
+[*][b][Alt + Click] — Hull-Down Military Firing Crest Snap:[/b]
+While plotting [b]Y[/b] or [b]G[/b], highlights the exact first hill crest where your platoon gains LOS & range (with a [code]+m / -m[/code] range-advantage indicator) and snaps your order onto that crest when holding [b]Alt[/b].
+[*][b][C] — LOS Tool Carries Platoon Ranges:[/b]
+Holding [b]C[/b] with a platoon selected carries its actual labeled Vision and Weapon Range circles onto your cursor.
+[/list]
+
+[hr][/hr]
+
+[h2]Uninstalling[/h2]
+Run [b]Setup.exe[/b] and click [b]Uninstall Mod[/b] (or manually delete [code]BepInEx[/code], [code]winhttp.dll[/code], [code]doorstop_config.ini[/code], and [code].doorstop_version[/code] from your [code]Regiments[/code] folder). Your save files are completely untouched.

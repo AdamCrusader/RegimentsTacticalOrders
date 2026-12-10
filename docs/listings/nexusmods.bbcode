@@ -1,0 +1,67 @@
+[comment]
+===============================================================================
+HOW TO PUBLISH ON NEXUS MODS (AND OPEN THE "REGIMENTS" NEXUS CATEGORY):
+1. Go to https://www.nexusmods.com/mods/add
+2. In the "Game" field, type: Regiments
+   (Because Regiments has no Nexus page yet, click "Create Draft" to request the
+   new game entry — Nexus staff approve new standalone games once a ready mod is
+   attached to the draft!)
+3. Upload the 5 images from docs/images/01..05_*.jpg as your mod images.
+4. Under the "Files" tab, upload BOTH:
+   - Main File #1: RegimentsTacticalOrders_v2.2.1_Setup.exe ("1-Click Offline Installer & Uninstaller - Includes BepInEx")
+   - Main File #2: RegimentsTacticalOrders_v2.2.1_AllInOne.zip ("Manual All-in-One Drop-In Zip - Includes BepInEx (Windows & Steam Deck)")
+   - Optional File: RegimentsTacticalOrders_v2.2.1_PluginOnly.zip ("Plugin DLL Only - For Existing BepInEx Users")
+5. Paste everything below this comment block into the Detailed Description box.
+===============================================================================
+[/comment]
+[size=5][b]Regiments Tactical Orders & NATO Vision Overlay (v2.2.1)[/b][/size]
+A lightweight, performance-engineered tactical QoL, 3D situational-awareness, and platoon order-automation mod for [b]Regiments[/b] (Steam & GOG).
+
+[line]
+
+[size=4][b]1-Minute Installation (No Mod Manager or Extra Downloads Required!)[/b][/size]
+[b]BepInEx 5.4.23.6 (x64)[/b] is already bundled inside both main downloads, and your campaign/operational save files are never modified. Pick whichever method you prefer:
+
+[b]Option A — 1-Click Windows Installer & Uninstaller (Easiest)[/b]
+[list=1]
+[*]Download [b]RegimentsTacticalOrders_v2.2.1_Setup.exe[/b] from the Files tab and run it.
+[i](If Windows SmartScreen pops up on the unsigned open-source EXE, click [b]More info -> Run anyway[/b], or use Option B's plain ZIP below.)[/i]
+[*]Setup automatically detects your Steam or GOG [i]Regiments[/i] folder across all drives. Click [b]Install Mod[/b].
+[*]Launch [b]Regiments[/b] normally! Run Setup again anytime to [b]Update[/b] or [b]Uninstall[/b] in one click.
+[/list]
+
+[b]Option B — Single All-in-One Drop-In ZIP (No EXE / Manual / Steam Deck)[/b]
+[list=1]
+[*]Download [b]RegimentsTacticalOrders_v2.2.1_AllInOne.zip[/b].
+[*]Open your [i]Regiments[/i] game folder (in Steam: right-click [i]Regiments[/i] -> [b]Manage -> Browse local files[/b]).
+[*]Extract [b]all files[/b] directly into that folder so [font=Courier New]winhttp.dll[/font] and [font=Courier New]BepInEx[/font] sit next to [font=Courier New]Regiments.exe[/font].
+[*][b]Steam Deck / Linux Proton users:[/b] Add this to Steam Launch Options:
+[code]WINEDLLOVERRIDES="winhttp=n,b" %command%[/code]
+[/list]
+
+[line]
+
+[size=4][b]Key Features & Default Hotkeys[/b][/size]
+
+[list]
+[*][b][U] True-Vector NATO Tactical Vision & Threat Map (Tap U to Cycle / Hold U to Peek):[/b]
+Evaluates real 3D terrain elevation, forest & urban thickness, hedgerow penalties, night-vision ratings, and active smoke screens. Renders razor-sharp 3D vector contour curves with inward NATO hachure ticks, world-tiled diagonal cover hatching, a camera-focus spotlight (no distant horizon clutter), and automatic Helicopter AA treetop threat switching—all in just [b]0.42 MB VRAM[/b] and [b]0% CPU while paused[/b].
+[*][b][Shift + U / F8 / Right-Click HUD Button] Live In-Game Overlay & UX Settings Panel:[/b]
+Switch instant 1-click styles ([i]Subtle[/i], [i]Bold NATO[/i], [i]Lines+Ticks 0% Fill[/i], [i]Soft Wash[/i]) and tune thickness, brightness, opacity, spotlight radius, auto-dim, and quality presets live at 120+ FPS.
+[*][b][Y] Shoot & Scoot ("Silent Scoot"):[/b]
+Platoon advances to engage, completes its 1.5s opening volley after first shot, then temporarily switches to [i]Hold Fire[/i] while reversing (keeping frontal armor toward the enemy) so weapon-noise stealth recovers immediately to break contact.
+[*][b][G] Spot & Pull Back:[/b]
+Recon/armor advances until an enemy is spotted, then immediately reverses outside enemy direct-fire range + safety buffer (180m default).
+[*][b][Alt + Click] Hull-Down Firing Crest ("Keyhole") Snap:[/b]
+While aiming [b]Y[/b] or [b]G[/b] toward spotted enemies, marks the exact first hill crest where your platoon gains LOS & range, shows whether you outrange the threat ([font=Courier New]+240m[/font] / [font=Courier New]-180m[/font]), and snaps your destination to that military crest when holding [b]Alt[/b].
+[*][b][C] LOS Tool Carries Unit Ranges:[/b]
+Holding [b]C[/b] with a platoon selected carries its actual labeled Vision and Weapon Range circles onto your cursor.
+[/list]
+
+[line]
+
+[size=4][b]Open Source & Credits[/b][/size]
+[list]
+[*][b]Source Code & Issue Tracker (MIT License):[/b] https://github.com/AdamCrusader/RegimentsTacticalOrders
+[*][b]Bundled Mod Loader:[/b] Unmodified BepInEx 5.4.23.6 x64 (LGPL-2.1), UnityDoorstop (CC0/MIT), and HarmonyX (MIT).
+[/list]

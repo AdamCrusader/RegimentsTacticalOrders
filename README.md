@@ -1,63 +1,104 @@
-# Regiments Tactical Orders & NATO Vision Overlay (`v2.2.0`)
+# Regiments Tactical Orders & NATO Vision Overlay (`v2.2.1`)
 
-A lightweight, performance-engineered tactical QoL, situational-awareness, and order-automation mod for **Regiments** (BepInEx 5 x64).
+A lightweight, zero-bloat tactical QoL, 3D situational-awareness, and platoon order-automation mod for **Regiments** (Steam & GOG).
 
----
-
-## Features
-
-### 1. True-Vector NATO Tactical Vision & Threat Map (`U` Key + Top Mod Button)
-Cycles through four tactical terrain layers using the game's authentic 3D elevation, forest/urban cover thickness, hedgerow penalties, night-vision ratings, and active smoke screens:
-- **Tap `U`:** Cycles `Off -> Friendly Blind Spots -> Spotted Enemy Kill-Zones -> Combined NATO Tactical Map`.
-- **Hold `U` (while Off):** Momentarily **Peeks** your preferred tactical map and auto-hides the instant you release `U`.
-- **Infinite Close-Up Crispness (Zero Pixelation):** Contour lines are rendered as **true 3D vector curves** (bicubic-subdivided Marching-Triangles + zoom-adaptive hairline thinning), and diagonal hatching uses a world-tiled `256x256` repeating texture (`~58,000 x 58,000` effective map resolution in just `0.4 MB` VRAM).
-- **Cold War NATO Cartography Details:**
-  - **Camera-Focus Tactical Spotlight:** Smoothly fades out distant 3–4 km horizon contours beyond your active view radius (`1,850m` default, adjustable slider) so far-off flanks never clutter the horizon.
-  - **NATO Inward Tick Marks ("Hachures"):** Subtle inward-pointing ticks along contours let your eye read inside vs. outside immediately—even with interior fill set to `0% (Lines+Ticks)`.
-  - **Solid vs. Dashed Threat Coding:** Solid vector lines mark hard boundaries (**Red Kill-Zones** & **Blue Sight Frontier**); fine dashed lines mark soft/potential boundaries (**Amber Unverified Stealth Cover** & **Orange Enemy Sightline**).
-  - **Context-Aware Helicopter AA Envelopes:** Selecting any friendly **Helicopter** automatically switches Red Kill-Zones to map **Spotted Enemy Anti-Air / SAM Kill-Zones at treetop altitude** (`[HELO AA @ TREETOP]`).
-  - **Optional Order-Assist Auto-Dim:** Keep the overlay whisper-faint (`25%`) during combat viewing and automatically brighten to `100%` whenever plotting an order (`G`, `Y`, `Attack-Move`, `C`, or `Shift`).
-
-### 2. Live In-Game Overlay & UX Settings Panel (`Shift + U` / `F8` / Right-Click Overlay Button / `⚙ Options` on Banner)
-Customize every visual, UX, and performance attribute live in battle with instant GPU feedback:
-- **1-Click Quick Styles:** `Subtle` (default for continuous play), `Bold NATO`, `Lines+Ticks` (0% interior fill), and `Soft Wash`.
-- **Live Sliders:** `Line Thickness`, `Line Opacity`, `Color Brightness` (anti-glare), `Hatch & Fill Opacity`, `Blind-Spot Shade`, `Hatch Line Spacing`, and `Spotlight Radius`.
-- **UX & Cartography Toggles:** `Camera Spotlight`, `Auto-Dim Until Plotting Order`, `NATO Inward Tick Marks`, `Dashed Soft / Solid Hard Lines`, `Auto-Thin Lines on Close Zoom`, `Helo Selection -> AA Threats`, `Firing Crest Helper`, `Silent Scoot + Order HUD`, `Selected Platoons Only`, and individual layer filters.
-
-### 3. Hull-Down Firing Crest ("Keyhole") Assistant (`Alt` + Click to Snap)
-While aiming **Shoot & Scoot (`Y`)** or **Spot & Pull Back (`G`)** toward spotted enemies:
-- Automatically finds and marks the **exact first hull-down hill crest / LOS point** along your movement path where your platoon gains line-of-sight and range.
-- Displays whether you **outrange** the threat at that crest (`✓ OUTRANGES T-72 (+240m)`) or enter their return-fire envelope (`⚠ IN RANGE (-180m)`).
-- **Hold `Alt` while clicking** to snap your platoon's destination directly onto that exact military crest.
-
-### 4. Spot & Pull Back (`G` Key + Middle Mod Button) & Shoot & Scoot (`Y` Key + Bottom Mod Button)
-- **Spot & Pull Back (`G`):** Advances until an enemy is spotted, then automatically **reverses** (keeping frontal armor toward the threat) outside enemy direct-fire range + safety buffer (`180m` default).
-- **Shoot & Scoot (`Y`):** Switches to Fire at Will, advances until engageable, waits `1.5s` after the first shot so the platoon completes its opening volley, then **temporarily switches to Hold Fire ("Silent Scoot")** while reversing so weapon-noise stealth recovers immediately to break enemy contact—restoring your fire mode on arrival.
-- **Live Selected-Unit Order HUD:** Selected platoons executing `G` or `Y` display a subtle status pill (`⊕ AIMING VOLLEY`, `⚡ VOLLEY (1.1s)`, `◀ SCOOTING • SILENT`) and a 3D dashed reverse-fallback vector preview.
-
-### 5. LOS Tool (`C` Key) Carries Selected Unit Ranges
-Holding `C` while one or more platoons are selected carries the unit's actual labeled **Vision** and **Weapon Range** circles directly onto your cursor alongside the radial terrain LOS fan (at treetop altitude when a helicopter is selected).
+![NATO Tactical Vision & Stealth Cover Contours over Mühlhausen](docs/images/01_combined_nato_map.jpg)
 
 ---
 
-## Performance & Low-Spec PC Support
+## Quick Installation (No Mod Manager or Extra Downloads Required!)
 
-- **Tiny `0.42 MB` VRAM Footprint:** Eliminating multi-megapixel bitmap baking keeps VRAM usage under half a megabyte across all presets.
-- **Hardware-Adaptive Quality Presets (`Auto`, `Low`, `Medium`, `High`, `Ultra`):** Scales LOS raycast grid density (`128x128` on Low up to `208x208` on Ultra) and `BelowNormal`-priority background worker threads automatically.
-- **Zero Updates When Paused or Stationary:** Background LOS scanning sleeps (`0%` CPU) while paused or stationary, while all visual sliders still preview live at 120+ FPS.
+Pick whichever way you prefer—**BepInEx 5.4.23.6 (x64) is already bundled inside both downloads**, and your campaign/operational save files are never modified:
+
+### Option A — 1-Click Windows Installer & Uninstaller *(Easiest)*
+1. Download **`RegimentsTacticalOrders_v2.2.1_Setup.exe`** from the [**Releases page**](https://github.com/AdamCrusader/RegimentsTacticalOrders/releases/latest).
+2. Run `RegimentsTacticalOrders_v2.2.1_Setup.exe`.
+   - *Note:* Because this is a free open-source community tool without a paid Microsoft EV certificate, Windows SmartScreen may show *"Windows protected your PC"*. Click **More info -> Run anyway** *(or use **Option B**'s plain `.zip` below if you prefer never running `.exe` installers)*.
+3. Setup automatically finds your **Steam** or **GOG** `Regiments` folder across all drives. Click **Install Mod**.
+4. Launch **Regiments** normally! *(Run `Setup.exe` again anytime to **Update** or **Uninstall** in one click.)*
+
+### Option B — Single Drop-In `.zip` *(No `.exe` / Manual / Steam Deck)*
+1. Download **`RegimentsTacticalOrders_v2.2.1_AllInOne.zip`** from the [**Releases page**](https://github.com/AdamCrusader/RegimentsTacticalOrders/releases/latest).
+2. Open your `Regiments` installation folder (where `Regiments.exe` sits):
+   - **Steam:** Right-click *Regiments* in your Library -> **Manage -> Browse local files**.
+   - **GOG Galaxy:** Right-click *Regiments* -> **Manage installation -> Show folder**.
+3. Extract **all files** from `RegimentsTacticalOrders_v2.2.1_AllInOne.zip` directly into that `Regiments` folder (so `winhttp.dll` and `BepInEx\` sit right next to `Regiments.exe`).
+4. Launch **Regiments**!
+   - **Steam Deck / Linux (Proton) users:** Add this one line under *Regiments -> Properties -> General -> Launch Options*:
+     ```text
+     WINEDLLOVERRIDES="winhttp=n,b" %command%
+     ```
+
+### Already Using BepInEx?
+Download **`RegimentsTacticalOrders_v2.2.1_PluginOnly.zip`** and extract `BepInEx/plugins/RegimentsTacticalOrders.dll` into your `Regiments` directory.
 
 ---
 
-## Installation
+## Screenshots
 
-1. **Install BepInEx 5 (x64):**
-   - Download `BepInEx_win_x64_5.4.23.x.zip` from the [official BepInEx releases page](https://github.com/BepInEx/BepInEx/releases) and extract into your `Regiments` game directory (`C:\Program Files (x86)\Steam\steamapps\common\Regiments\`).
-2. **Install Regiments Tactical Orders:**
-   - Extract `RegimentsTacticalOrders_v2.2.0.zip` into your `Regiments` game directory so `RegimentsTacticalOrders.dll` sits inside `Regiments\BepInEx\plugins\RegimentsTacticalOrders.dll`.
-3. Launch **Regiments** through Steam.
+| Bold NATO Contours & HUD Buttons | Subtle `Lines+Ticks` (0% Fill) Combat Style |
+|---|---|
+| ![Combined Closeup & HUD Buttons](docs/images/02_combined_closeup.jpg) | ![Lines and Ticks Combat Mode](docs/images/04_friendly_blindspots.jpg) |
+
+| Spotted Enemy Kill-Zones | Live In-Game Overlay & UX Settings (`Shift+U` / `F8`) |
+|---|---|
+| ![Enemy Kill-Zones](docs/images/03_enemy_killzones.jpg) | ![In-Game Settings Panel](docs/images/05_live_options_panel.jpg) |
+
+---
+
+## Features & Controls
+
+| Action | Default Input | What It Does |
+|---|---|---|
+| **Cycle NATO Vision & Threat Map** | Tap **`U`** *(or Top Mod HUD Button)* | Cycles `Off -> Friendly Blind Spots -> Spotted Enemy Kill-Zones -> Combined NATO Map` |
+| **Momentary Map Peek** | Hold **`U`** *(while Off)* | Peeks your preferred tactical map while held and auto-hides the instant you release `U` |
+| **Live Overlay & UX Options** | **`Shift + U`** / **`F8`** / *Right-Click Overlay Button* | Opens live 1-click styles (`Subtle`, `Bold NATO`, `Lines+Ticks`, `Soft Wash`), sliders, and toggles |
+| **Spot & Pull Back** | **`G`** *(or Middle Mod HUD Button)* | Advances until an enemy is spotted, then automatically **reverses** (frontal armor forward) outside enemy range + safety buffer |
+| **Shoot & Scoot ("Silent Scoot")** | **`Y`** *(or Bottom Mod HUD Button)* | Advances to engage, completes a `1.5s` opening platoon volley, then switches to *Hold Fire* while reversing to break contact |
+| **Hull-Down Firing Crest Snap** | Hold **`Alt` + Click** *(while aiming `Y` or `G`)* | Marks and snaps destination onto the exact first hill crest / LOS keyhole along your path (with `+m` / `-m` range-advantage readout) |
+| **LOS Tool Unit Range Rings** | Hold **`C`** *(with platoon selected)* | Carries your selected platoon's actual Vision & Weapon Range circles onto your cursor (at treetop altitude for helicopters) |
+
+### 1. True-Vector NATO Tactical Vision & Threat Map (`U`)
+Evaluates the game's real 3D terrain elevation, forest/urban cover thickness, hedgerow LOS penalties, night-vision ratings, and active smoke screens:
+- **Zero Close-Up Pixelation:** Contours are rendered as **true 3D vector curves** (bicubic-subdivided Marching-Triangles + zoom-adaptive hairline thinning), and diagonal hatching uses a world-tiled `256x256` repeating texture (`~58,000 x 58,000` effective map resolution in just **`0.42 MB` VRAM**).
+- **Cold War Cartography Details:**
+  - **Camera-Focus Tactical Spotlight:** Fades distant horizon contours smoothly beyond your active view radius (`1,850m` default) to eliminate horizon clutter.
+  - **NATO Inward Tick Marks ("Hachures"):** Crisp inward ticks let your eye read inside vs. outside immediately—even at `0%` interior fill (`Lines+Ticks`).
+  - **Solid vs. Dashed Coding:** Solid lines mark hard boundaries (**Blue Sight Frontier** & **Red Direct-Fire Kill-Zones**); dashed lines mark soft boundaries (**Amber Unverified Stealth Cover** & **Orange Enemy Sightlines**).
+  - **Context-Aware Helicopter AA Envelopes:** Selecting any friendly **Helicopter** automatically switches Red Kill-Zones to map **Spotted Enemy AA / SAM envelopes at treetop altitude**.
+  - **Optional Order-Assist Auto-Dim:** Keeps contours whisper-faint (`25%`) during combat viewing and brightens to `100%` automatically while plotting an order.
+
+### 2. Performance & Low-Spec PC Friendly
+- **`0.42 MB` VRAM Footprint** across all quality presets.
+- **Hardware-Adaptive Presets (`Auto`, `Low`, `Medium`, `High`, `Ultra`):** Scales background raycast grid (`128x128` to `208x208`) on `BelowNormal`-priority worker threads.
+- **`0%` Background CPU When Paused or Stationary:** Background scanning sleeps automatically when paused or idle while visual sliders still update live at 120+ FPS.
 
 ---
 
 ## Uninstallation
 
-Delete `Regiments\BepInEx\plugins\RegimentsTacticalOrders.dll` (and optionally `Regiments\BepInEx\config\com.regiments.tacticalorders.cfg`). Your save files are never modified by this mod.
+- **If you used `Setup.exe` (Option A):** Run `RegimentsTacticalOrders_v2.2.1_Setup.exe` and click **Uninstall Mod**. It removes the mod cleanly (and removes BepInEx automatically if no other plugins are installed).
+- **Manual removal (Option B):** Delete `Regiments\BepInEx\plugins\RegimentsTacticalOrders.dll` (and to remove BepInEx entirely, delete `Regiments\BepInEx\`, `winhttp.dll`, `doorstop_config.ini`, and `.doorstop_version`).
+
+---
+
+## Building from Source
+
+Requires `.NET SDK 8.0+` (targeting `net472`) and a local installation of *Regiments* with BepInEx 5 in `Regiments\BepInEx\core\`:
+
+```powershell
+# Build mod + installer + run offline unit tests (override GameDir if installed in a custom path)
+dotnet build RegimentsTacticalOrders.sln -c Release -p:DeployToGame=false -p:GameDir="D:\SteamLibrary\steamapps\common\Regiments"
+.\tests\RegimentsTacticalOrders.Installer.Tests\bin\Release\net472\RegimentsTacticalOrders.Installer.Tests.exe
+
+# Build full release packages (Setup.exe, AllInOne.zip, PluginOnly.zip, SHA256SUMS.txt) + smoke test
+powershell -ExecutionPolicy Bypass -File .\scripts\build-release.ps1
+```
+
+---
+
+## License & Credits
+
+- **Mod & Standalone Installer Source Code:** [MIT License](LICENSE) (`Copyright (c) 2026 AdamCrusader`).
+- **Bundled Loader (`AllInOne.zip` & `Setup.exe`):** Bundles unmodified [BepInEx 5.4.23.6](https://github.com/BepInEx/BepInEx) (LGPL-2.1), UnityDoorstop (CC0/MIT), HarmonyX, MonoMod, and Mono.Cecil (MIT). See [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) for full notices and upstream source links.
+- Unofficial fan project; not affiliated with Bird's Eye Games or MicroProse Software.
