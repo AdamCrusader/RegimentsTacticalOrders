@@ -41,7 +41,9 @@ namespace RegimentsTacticalOrders
         {
             int h = Screen.height;
             if (h <= 0) return 1f;
-            return Mathf.Clamp(h / 1080f, 0.85f, 2.5f);
+            // Floor must match vanilla AspectCanvasScaler at small heights (768p = 0.711x); a higher floor
+            // made mod panels ~20% oversized vs vanilla HUD and the Settings panel covered SPEED/minimap.
+            return Mathf.Clamp(h / 1080f, 0.5f, 2.5f);
         }
 
         public static void BeginScaledGui(out Matrix4x4 prevMatrix, out float scale, out float virtualW, out float virtualH)
