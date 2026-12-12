@@ -516,6 +516,7 @@ namespace RegimentsTacticalOrders
         private GUIStyle _optHeaderStyle;
         private GUIStyle _optSectionStyle;
         private GUIStyle _optLabelStyle;
+        private GUIStyle _optDescStyle;
         private GUIStyle _optValStyle;
         private GUIStyle _optBtnStyle;
         private GUIStyle _optBtnActiveStyle;
@@ -531,6 +532,10 @@ namespace RegimentsTacticalOrders
         private string _cachedTitleBlind;
         private string _cachedTitleKill;
         private string _cachedTitleCombined;
+        private int _optionsTabIndex; // 0 = Visuals, 1 = Features, 2 = Keybinds
+        private int _listeningKeybindIndex = -1;
+
+        internal static bool IsCapturingKeybind => _instance != null && _instance._showOptionsPanel && _instance._listeningKeybindIndex >= 0;
 
         private readonly System.Diagnostics.Stopwatch _swBgTotal = new System.Diagnostics.Stopwatch();
         private readonly System.Diagnostics.Stopwatch _swBgEval = new System.Diagnostics.Stopwatch();
@@ -1029,11 +1034,38 @@ namespace RegimentsTacticalOrders
         {
             if (!TacticalEventBus.IsOverlayHotkeyInputAllowed())
             {
+                _listeningKeybindIndex = -1;
                 _holdKeyPending = false;
                 if (_isPeekingHold)
                 {
                     _isPeekingHold = false;
                     SetMode(eTacticalOverlayMode.Off);
+                }
+                return;
+            }
+
+            // If user is currently rebinding a key in the [Keybinds] tab, capture it here without firing gameplay hotkeys!
+            if (_showOptionsPanel && _listeningKeybindIndex >= 0)
+            {
+                if (Input.GetKeyDown(KeyCode.Escape))
+                {
+                    _listeningKeybindIndex = -1;
+                    return;
+                }
+                if (Input.GetKeyDown(KeyCode.Backspace) || Input.GetKeyDown(KeyCode.Delete))
+                {
+                    ApplyCapturedKeybind(_listeningKeybindIndex, KeyCode.None);
+                    _listeningKeybindIndex = -1;
+                    return;
+                }
+                if (Input.anyKeyDown)
+                {
+                    KeyCode captured = PollPressedRebindKey();
+                    if (captured != KeyCode.None)
+                    {
+                        ApplyCapturedKeybind(_listeningKeybindIndex, captured);
+                        _listeningKeybindIndex = -1;
+                    }
                 }
                 return;
             }
@@ -3378,12 +3410,13 @@ namespace RegimentsTacticalOrders
             float vw = Screen.width / uiScale;
             float vh = Screen.height / uiScale;
 
-            float fullW = 700f;
-            float compactW = 360f;
-            float bannerY = 70f;
+            float fullW = 492f;
+            float compactW = 374f;
+            float rightMargin = 6f;
+            float bannerBottom = vh - 344f;
 
             Vector2 guiMouse = new Vector2(Input.mousePosition.x / uiScale, (Screen.height - Input.mousePosition.y) / uiScale);
-            Rect hoverZone = new Rect((vw - fullW) * 0.5f, bannerY - 4f, fullW, 48f);
+            Rect hoverZone = new Rect(vw - fullW - rightMargin - 4f, bannerBottom - 44f, fullW + 8f, 48f);
             _isBannerHovered = hoverZone.Contains(guiMouse);
 
             if (!_showOptionsPanel && !_isBannerHovered && Event.current.type != EventType.Repaint)
@@ -3404,7 +3437,11 @@ namespace RegimentsTacticalOrders
                     _cachedTitleCombined = $"[{keyName}]  NATO TACTICAL MAP  (COMBINED)";
                 }
 
-                if (CurrentMode != eTacticalOverlayMode.Off)
+                if (_showOptionsPanel)
+                {
+                    DrawOptionsPanel(bannerBottom, rightMargin, vw, vh, uiScale);
+                }
+                else if (CurrentMode != eTacticalOverlayMode.Off)
                 {
                     string title;
                     string legend;
@@ -3426,37 +3463,36 @@ namespace RegimentsTacticalOrders
 
                     if (_lastHeloThreatMode && (CurrentMode == eTacticalOverlayMode.EnemyKillZones || CurrentMode == eTacticalOverlayMode.Combined))
                     {
-                        title = string.Concat(title, "   <color=#7CE0FF>[HELO AA @ TREETOP]</color>");
+                        title = string.Concat(title, "   <color=#7CE0FF>[HELO AA]</color>");
                     }
                     if (_isPeekingHold)
                     {
                         title = string.Concat(title, "   <color=#CFD6E0>[PEEK]</color>");
                     }
 
-                    bool showExpanded = _showOptionsPanel || (Time.unscaledTime - _modeSwitchUnscaledTime < 4.5f) || _isBannerHovered;
+                    bool showExpanded = (Time.unscaledTime - _modeSwitchUnscaledTime < 4.5f) || _isBannerHovered;
                     float w = showExpanded ? fullW : compactW;
-                    float h = showExpanded ? 40f : 23f;
-                    float x = (vw - w) * 0.5f;
+                    float h = showExpanded ? 38f : 23f;
+                    float x = vw - w - rightMargin;
+                    float bannerY = bannerBottom - h;
 
                     GUI.DrawTexture(new Rect(x, bannerY, w, h), _bannerBgTex);
                     GUI.DrawTexture(new Rect(x, bannerY, w, 2f), _bannerGoldTex);
                     GUI.DrawTexture(new Rect(x, bannerY + h - 1f, w, 1f), _bannerGoldTex);
+                    GUI.DrawTexture(new Rect(x, bannerY, 1f, h), _bannerGoldTex);
+                    GUI.DrawTexture(new Rect(x + w - 1f, bannerY, 1f, h), _bannerGoldTex);
 
-                    GUI.Label(new Rect(x, bannerY + 2f, w, 19f), title, _titleStyle);
+                    float titleW = showExpanded ? (w - 84f) : w;
+                    GUI.Label(new Rect(x + (showExpanded ? 6f : 0f), bannerY + 2f, titleW, 18f), title, _titleStyle);
                     if (showExpanded)
                     {
-                        GUI.Label(new Rect(x, bannerY + 20f, w, 18f), legend, _subStyle);
-                        Rect gearBtnRect = new Rect(x + w - 82f, bannerY + 3f, 76f, 17f);
-                        if (GUI.Button(gearBtnRect, _showOptionsPanel ? "▲ Close" : "⚙ Options", _bannerBtnStyle))
+                        GUI.Label(new Rect(x + 4f, bannerY + 19f, w - 8f, 17f), legend, _subStyle);
+                        Rect gearBtnRect = new Rect(x + w - 78f, bannerY + 3f, 72f, 16f);
+                        if (GUI.Button(gearBtnRect, "⚙ Options", _bannerBtnStyle))
                         {
                             ToggleOptionsPanel();
                         }
                     }
-                }
-
-                if (_showOptionsPanel)
-                {
-                    DrawOptionsPanel(bannerY + (CurrentMode != eTacticalOverlayMode.Off ? 46f : 0f), vw, vh, uiScale);
                 }
             }
             finally
@@ -3465,12 +3501,48 @@ namespace RegimentsTacticalOrders
             }
         }
 
-        private void DrawOptionsPanel(float topY, float vw, float vh, float uiScale)
+        private static KeyCode PollPressedRebindKey()
+        {
+            for (int k = (int)KeyCode.A; k <= (int)KeyCode.Z; k++)
+                if (Input.GetKeyDown((KeyCode)k)) return (KeyCode)k;
+            for (int k = (int)KeyCode.Alpha0; k <= (int)KeyCode.Alpha9; k++)
+                if (Input.GetKeyDown((KeyCode)k)) return (KeyCode)k;
+            for (int k = (int)KeyCode.F1; k <= (int)KeyCode.F12; k++)
+                if (Input.GetKeyDown((KeyCode)k)) return (KeyCode)k;
+            KeyCode[] extras =
+            {
+                KeyCode.LeftBracket, KeyCode.RightBracket, KeyCode.Backslash, KeyCode.BackQuote,
+                KeyCode.Minus, KeyCode.Equals, KeyCode.Semicolon, KeyCode.Quote,
+                KeyCode.Comma, KeyCode.Period, KeyCode.Slash, KeyCode.Tab, KeyCode.Insert,
+                KeyCode.Home, KeyCode.End, KeyCode.PageUp, KeyCode.PageDown,
+                KeyCode.Keypad0, KeyCode.Keypad1, KeyCode.Keypad2, KeyCode.Keypad3, KeyCode.Keypad4,
+                KeyCode.Keypad5, KeyCode.Keypad6, KeyCode.Keypad7, KeyCode.Keypad8, KeyCode.Keypad9,
+                KeyCode.KeypadPlus, KeyCode.KeypadMinus, KeyCode.KeypadMultiply, KeyCode.KeypadDivide
+            };
+            for (int i = 0; i < extras.Length; i++)
+                if (Input.GetKeyDown(extras[i])) return extras[i];
+            return KeyCode.None;
+        }
+
+        private static void ApplyCapturedKeybind(int idx, KeyCode newKey)
+        {
+            if (idx < 0 || idx >= ModKeybindRegistry.Entries.Length)
+                return;
+            var entry = ModKeybindRegistry.Entries[idx].GetEntry?.Invoke();
+            if (entry != null)
+            {
+                entry.Value = newKey;
+                Plugin.SaveConfig();
+                NativeControlsSettingsInjector.SyncAllTabsFromConfig();
+            }
+        }
+
+        private void DrawOptionsPanel(float bottomAnchorY, float rightMargin, float vw, float vh, float uiScale)
         {
             const float panelW = 492f;
-            const float panelH = 538f;
-            topY = Mathf.Max(8f, Mathf.Min(topY, vh - panelH - 12f));
-            float px = (vw - panelW) * 0.5f;
+            const float panelH = 344f;
+            float topY = Mathf.Max(8f, Mathf.Min(bottomAnchorY - panelH, vh - panelH - 12f));
+            float px = Mathf.Max(8f, vw - panelW - rightMargin);
             Rect panelRect = new Rect(px, topY, panelW, panelH);
 
             UpdateOptionsRaycastShield(true, new Rect(panelRect.x * uiScale, panelRect.y * uiScale, panelRect.width * uiScale, panelRect.height * uiScale));
@@ -3481,287 +3553,231 @@ namespace RegimentsTacticalOrders
             GUI.DrawTexture(new Rect(px, topY, 1f, panelH), _bannerGoldTex);
             GUI.DrawTexture(new Rect(px + panelW - 1f, topY, 1f, panelH), _bannerGoldTex);
 
-            float cx = px + 14f;
-            float cw = panelW - 28f;
-            float cy = topY + 8f;
+            float cx = px + 12f;
+            float cw = panelW - 24f;
+            float cy = topY + 6f;
 
             KeyCode optKey = Plugin.VisionOverlayOptionsHotkey != null ? Plugin.VisionOverlayOptionsHotkey.Value : KeyCode.F8;
-            GUI.Label(new Rect(cx, cy, cw - 36f, 20f), $"TACTICAL OVERLAY & UX SETTINGS   <size=10><color=#9AA3B0>(Shift+{_cachedBannerKey} / {optKey} / Right-Click)</color></size>", _optHeaderStyle);
-            if (GUI.Button(new Rect(px + panelW - 30f, cy - 1f, 22f, 20f), "✕", _optBtnStyle))
+            GUI.Label(new Rect(cx, cy, cw - 34f, 19f), $"REGIMENTS TACTICAL ORDERS   <size=10><color=#9AA3B0>({optKey} / Shift+{_cachedBannerKey})</color></size>", _optHeaderStyle);
+            if (GUI.Button(new Rect(px + panelW - 28f, cy - 1f, 20f, 18f), "✕", _optBtnStyle))
             {
+                _listeningKeybindIndex = -1;
                 ToggleOptionsPanel();
                 return;
             }
-            cy += 25f;
+            cy += 22f;
 
-            // 1. Active Mode Selector
-            GUI.Label(new Rect(cx, cy, 86f, 20f), "Active Mode", _optSectionStyle);
-            string[] modeLabels = { "Off", "Blind Spots", "Kill-Zones", "Combined" };
-            float modeBtnW = (cw - 92f - 12f) / 4f;
-            for (int m = 0; m < 4; m++)
+            // Clean 3-Tab Switcher: [Visuals]  [Tactical Features]  [Keybinds]
+            string[] tabLabels = { "Visuals & Overlay", "Tactical Features", "Keybinds (Modifiable)" };
+            float tabW = (cw - 8f) / 3f;
+            for (int t = 0; t < 3; t++)
             {
-                bool isCur = (int)CurrentMode == m;
-                if (GUI.Button(new Rect(cx + 92f + m * (modeBtnW + 4f), cy, modeBtnW, 21f), modeLabels[m], isCur ? _optBtnActiveStyle : _optBtnStyle))
+                if (GUI.Button(new Rect(cx + t * (tabW + 4f), cy, tabW, 21f), tabLabels[t], _optionsTabIndex == t ? _optBtnActiveStyle : _optBtnStyle))
                 {
-                    _isPeekingHold = false;
-                    SetMode((eTacticalOverlayMode)m);
+                    if (_optionsTabIndex != t)
+                    {
+                        _optionsTabIndex = t;
+                        _listeningKeybindIndex = -1;
+                    }
                 }
             }
-            cy += 26f;
-
-            // 2. Quick Visual Presets
-            GUI.Label(new Rect(cx, cy, 86f, 20f), "Quick Style", _optSectionStyle);
-            float pBtnW = (cw - 92f - 12f) / 4f;
-            if (GUI.Button(new Rect(cx + 92f + 0 * (pBtnW + 4f), cy, pBtnW, 21f), "Subtle", _optBtnStyle))
-                ApplyQuickVisualPreset(0);
-            if (GUI.Button(new Rect(cx + 92f + 1 * (pBtnW + 4f), cy, pBtnW, 21f), "Bold NATO", _optBtnStyle))
-                ApplyQuickVisualPreset(1);
-            if (GUI.Button(new Rect(cx + 92f + 2 * (pBtnW + 4f), cy, pBtnW, 21f), "Lines+Ticks", _optBtnStyle))
-                ApplyQuickVisualPreset(2);
-            if (GUI.Button(new Rect(cx + 92f + 3 * (pBtnW + 4f), cy, pBtnW, 21f), "Soft Wash", _optBtnStyle))
-                ApplyQuickVisualPreset(3);
-            cy += 27f;
+            cy += 25f;
 
             GUI.DrawTexture(new Rect(cx, cy, cw, 1f), _btnNormalTex);
-            cy += 6f;
+            cy += 5f;
 
-            // 3. Instant Live Sliders
             bool changed = false;
 
-            float thick = DrawOptionSlider(cx, ref cy, cw, "Line Thickness", Plugin.OverlayLineThickness.Value, 0.25f, 2.50f, $"{Plugin.OverlayLineThickness.Value:F2}x");
-            if (!Mathf.Approximately(thick, Plugin.OverlayLineThickness.Value))
+            if (_optionsTabIndex == 0)
             {
-                Plugin.OverlayLineThickness.Value = thick;
-                changed = true;
-            }
-
-            float lineOp = DrawOptionSlider(cx, ref cy, cw, "Line Opacity", Plugin.OverlayLineOpacity.Value, 0.10f, 1.00f, $"{Mathf.RoundToInt(Plugin.OverlayLineOpacity.Value * 100f)}%");
-            if (!Mathf.Approximately(lineOp, Plugin.OverlayLineOpacity.Value))
-            {
-                Plugin.OverlayLineOpacity.Value = lineOp;
-                changed = true;
-            }
-
-            float bright = DrawOptionSlider(cx, ref cy, cw, "Color Brightness", Plugin.OverlayColorBrightness.Value, 0.35f, 1.00f, $"{Mathf.RoundToInt(Plugin.OverlayColorBrightness.Value * 100f)}%");
-            if (!Mathf.Approximately(bright, Plugin.OverlayColorBrightness.Value))
-            {
-                Plugin.OverlayColorBrightness.Value = bright;
-                changed = true;
-            }
-
-            float fillOp = DrawOptionSlider(cx, ref cy, cw, "Hatch & Fill Opacity", Plugin.OverlayFillOpacity.Value, 0.00f, 1.20f, $"{Mathf.RoundToInt(Plugin.OverlayFillOpacity.Value * 100f)}%");
-            if (!Mathf.Approximately(fillOp, Plugin.OverlayFillOpacity.Value))
-            {
-                Plugin.OverlayFillOpacity.Value = fillOp;
-                changed = true;
-            }
-
-            float blindOp = DrawOptionSlider(cx, ref cy, cw, "Blind-Spot Shade", Plugin.OverlayBlindShadeOpacity.Value, 0.00f, 1.20f, $"{Mathf.RoundToInt(Plugin.OverlayBlindShadeOpacity.Value * 100f)}%");
-            if (!Mathf.Approximately(blindOp, Plugin.OverlayBlindShadeOpacity.Value))
-            {
-                Plugin.OverlayBlindShadeOpacity.Value = blindOp;
-                changed = true;
-            }
-
-            float spacing = DrawOptionSlider(cx, ref cy, cw, "Hatch Line Spacing", Plugin.OverlayHatchSpacing.Value, 14f, 48f, $"{Mathf.RoundToInt(Plugin.OverlayHatchSpacing.Value)}m");
-            if (!Mathf.Approximately(spacing, Plugin.OverlayHatchSpacing.Value))
-            {
-                Plugin.OverlayHatchSpacing.Value = Mathf.Round(spacing);
-                changed = true;
-            }
-
-            float spotRad = DrawOptionSlider(cx, ref cy, cw, "Spotlight Radius", Plugin.OverlaySpotlightRadius.Value, 900f, 3600f, Plugin.OverlayCameraSpotlight.Value ? $"{Mathf.RoundToInt(Plugin.OverlaySpotlightRadius.Value)}m" : "OFF");
-            if (!Mathf.Approximately(spotRad, Plugin.OverlaySpotlightRadius.Value))
-            {
-                Plugin.OverlaySpotlightRadius.Value = Mathf.Round(spotRad / 25f) * 25f;
-                changed = true;
-            }
-
-            cy += 2f;
-            GUI.DrawTexture(new Rect(cx, cy, cw, 1f), _btnNormalTex);
-            cy += 6f;
-
-            // 4. Tactical Cartography, UX & Order Toggles (2x5 grid)
-            float halfW = (cw - 6f) * 0.5f;
-
-            if (DrawTogglePill(new Rect(cx, cy, halfW, 21f), "Camera Spotlight (No Horizon Glow)", Plugin.OverlayCameraSpotlight.Value))
-            {
-                Plugin.OverlayCameraSpotlight.Value = !Plugin.OverlayCameraSpotlight.Value;
-                changed = true;
-            }
-            if (DrawTogglePill(new Rect(cx + halfW + 6f, cy, halfW, 21f), "Auto-Dim Until Plotting Order", Plugin.OverlayAutoDimInCombat.Value))
-            {
-                Plugin.OverlayAutoDimInCombat.Value = !Plugin.OverlayAutoDimInCombat.Value;
-                changed = true;
-            }
-            cy += 24f;
-
-            if (DrawTogglePill(new Rect(cx, cy, halfW, 21f), "NATO Inward Tick Marks", Plugin.OverlayInwardTicks.Value))
-            {
-                Plugin.OverlayInwardTicks.Value = !Plugin.OverlayInwardTicks.Value;
-                changed = true;
-            }
-            if (DrawTogglePill(new Rect(cx + halfW + 6f, cy, halfW, 21f), "Dashed Soft / Solid Hard Lines", Plugin.OverlayDashedSoftContours.Value))
-            {
-                Plugin.OverlayDashedSoftContours.Value = !Plugin.OverlayDashedSoftContours.Value;
-                changed = true;
-            }
-            cy += 24f;
-
-            if (DrawTogglePill(new Rect(cx, cy, halfW, 21f), "Auto-Thin Lines on Close Zoom", Plugin.OverlayZoomAdaptiveLines.Value))
-            {
-                Plugin.OverlayZoomAdaptiveLines.Value = !Plugin.OverlayZoomAdaptiveLines.Value;
-                changed = true;
-            }
-            if (DrawTogglePill(new Rect(cx + halfW + 6f, cy, halfW, 21f), "Helo Selection -> AA Threats", Plugin.OverlayHeloThreatContext.Value))
-            {
-                Plugin.OverlayHeloThreatContext.Value = !Plugin.OverlayHeloThreatContext.Value;
-                _forceFullRebuildNext = true;
-                _forceGeometryReextractNext = true;
-                changed = true;
-            }
-            cy += 24f;
-
-            if (DrawTogglePill(new Rect(cx, cy, halfW, 21f), "Firing Crest Helper (Alt=Snap)", Plugin.ShowKeyholeCrestHelper.Value))
-            {
-                Plugin.ShowKeyholeCrestHelper.Value = !Plugin.ShowKeyholeCrestHelper.Value;
-                changed = true;
-            }
-            if (DrawTogglePill(new Rect(cx + halfW + 6f, cy, halfW, 21f), "Silent Scoot + Order HUD", Plugin.HoldFireDuringScoot.Value))
-            {
-                bool next = !Plugin.HoldFireDuringScoot.Value;
-                Plugin.HoldFireDuringScoot.Value = next;
-                Plugin.ShowActiveOrderHUD.Value = next;
-                changed = true;
-            }
-            cy += 24f;
-
-            // v2.3.0 Command Pacing, Crisis Pills, Artillery Displace & Enemy Inspector toggles
-            if (DrawTogglePill(new Rect(cx, cy, halfW, 21f), "Crisis Alert Pills (` = Jump)", Plugin.EnableCrisisAlerts.Value))
-            {
-                Plugin.EnableCrisisAlerts.Value = !Plugin.EnableCrisisAlerts.Value;
-                changed = true;
-            }
-            if (DrawTogglePill(new Rect(cx + halfW + 6f, cy, halfW, 21f), "Ambush Auto-Slow ([/] Speed)", Plugin.EnableAmbushAutoSlow.Value))
-            {
-                Plugin.EnableAmbushAutoSlow.Value = !Plugin.EnableAmbushAutoSlow.Value;
-                changed = true;
-            }
-            cy += 24f;
-
-            if (DrawTogglePill(new Rect(cx, cy, halfW, 21f), "Enemy Click/Alt Threat Rings", Plugin.EnableEnemyThreatInspector.Value))
-            {
-                Plugin.EnableEnemyThreatInspector.Value = !Plugin.EnableEnemyThreatInspector.Value;
-                changed = true;
-            }
-            if (DrawTogglePill(new Rect(cx + halfW + 6f, cy, halfW, 21f), "Arty Auto Fire & Displace", Plugin.DefaultArtilleryFireAndDisplace.Value))
-            {
-                Plugin.DefaultArtilleryFireAndDisplace.Value = !Plugin.DefaultArtilleryFireAndDisplace.Value;
-                changed = true;
-            }
-            cy += 24f;
-
-            if (DrawTogglePill(new Rect(cx, cy, halfW, 21f), "Refit Auto-Return (K = Supply)", Plugin.AutoReturnAfterRefit.Value))
-            {
-                Plugin.AutoReturnAfterRefit.Value = !Plugin.AutoReturnAfterRefit.Value;
-                changed = true;
-            }
-            if (DrawTogglePill(new Rect(cx + halfW + 6f, cy, halfW, 21f), "Include 0.25x Ultra-SlowMo", Plugin.IncludeQuarterSpeed.Value))
-            {
-                Plugin.IncludeQuarterSpeed.Value = !Plugin.IncludeQuarterSpeed.Value;
-                TacticalTimeController.SyncActivePanelIfPresent();
-                changed = true;
-            }
-            cy += 24f;
-
-            if (DrawTogglePill(new Rect(cx, cy, halfW, 21f), "Counter-Battery & ATGM Cones", Plugin.EnableAcousticBearingCones.Value))
-            {
-                Plugin.EnableAcousticBearingCones.Value = !Plugin.EnableAcousticBearingCones.Value;
-                changed = true;
-            }
-            if (DrawTogglePill(new Rect(cx + halfW + 6f, cy, halfW, 21f), "TOT Assault Sync ([L] / Alt)", Plugin.EnableTotSync.Value))
-            {
-                Plugin.EnableTotSync.Value = !Plugin.EnableTotSync.Value;
-                changed = true;
-            }
-            cy += 24f;
-
-            // Layer filter row (4 compact pills + Selected Only)
-            float qtrW = (cw - 12f) / 4f;
-            if (DrawTogglePill(new Rect(cx + 0 * (qtrW + 4f), cy, qtrW, 21f), "Blue LOS", Plugin.OverlayShowSightFrontier.Value))
-            {
-                Plugin.OverlayShowSightFrontier.Value = !Plugin.OverlayShowSightFrontier.Value;
-                changed = true;
-            }
-            if (DrawTogglePill(new Rect(cx + 1 * (qtrW + 4f), cy, qtrW, 21f), "Amber Cover", Plugin.OverlayShowStealthCover.Value))
-            {
-                Plugin.OverlayShowStealthCover.Value = !Plugin.OverlayShowStealthCover.Value;
-                changed = true;
-            }
-            if (DrawTogglePill(new Rect(cx + 2 * (qtrW + 4f), cy, qtrW, 21f), "Red Kill", Plugin.OverlayShowEnemyKillZones.Value))
-            {
-                Plugin.OverlayShowEnemyKillZones.Value = !Plugin.OverlayShowEnemyKillZones.Value;
-                changed = true;
-            }
-            if (DrawTogglePill(new Rect(cx + 3 * (qtrW + 4f), cy, qtrW, 21f), "Selected Only", Plugin.OverlaySelectedPlatoonsOnly.Value))
-            {
-                Plugin.OverlaySelectedPlatoonsOnly.Value = !Plugin.OverlaySelectedPlatoonsOnly.Value;
-                _forceFullRebuildNext = true;
-                _forceGeometryReextractNext = true;
-                changed = true;
-            }
-            cy += 27f;
-
-            GUI.DrawTexture(new Rect(cx, cy, cw, 1f), _btnNormalTex);
-            cy += 6f;
-
-            // 5. Performance Quality Preset Selector
-            GUI.Label(new Rect(cx, cy, 86f, 20f), "Perf. Preset", _optSectionStyle);
-            string[] qLabels = { $"Auto ({_resolvedPreset})", "Low", "Med", "High", "Ultra" };
-            float qBtnW = (cw - 92f - 16f) / 5f;
-            for (int q = 0; q < 5; q++)
-            {
-                bool isCur = (int)Plugin.OverlayQuality.Value == q;
-                if (GUI.Button(new Rect(cx + 92f + q * (qBtnW + 4f), cy, qBtnW, 21f), qLabels[q], isCur ? _optBtnActiveStyle : _optBtnStyle))
+                // TAB 0: VISUALS & OVERLAY
+                GUI.Label(new Rect(cx, cy, 84f, 19f), "Active Mode", _optSectionStyle);
+                string[] modeLabels = { "Off", "Blind Spots", "Kill-Zones", "Combined" };
+                float modeBtnW = (cw - 88f - 12f) / 4f;
+                for (int m = 0; m < 4; m++)
                 {
-                    Plugin.OverlayQuality.Value = (eOverlayQualityPreset)q;
-                    ApplyQualityPresetIfNeeded(force: true);
-                    if (CurrentMode != eTacticalOverlayMode.Off)
-                        SetMode(CurrentMode);
+                    bool isCur = (int)CurrentMode == m;
+                    if (GUI.Button(new Rect(cx + 88f + m * (modeBtnW + 4f), cy, modeBtnW, 20f), modeLabels[m], isCur ? _optBtnActiveStyle : _optBtnStyle))
+                    {
+                        _isPeekingHold = false;
+                        SetMode((eTacticalOverlayMode)m);
+                    }
+                }
+                cy += 23f;
+
+                GUI.Label(new Rect(cx, cy, 84f, 19f), "Quick Style", _optSectionStyle);
+                float pBtnW = (cw - 88f - 12f) / 4f;
+                if (GUI.Button(new Rect(cx + 88f + 0 * (pBtnW + 4f), cy, pBtnW, 20f), "Subtle", _optBtnStyle)) ApplyQuickVisualPreset(0);
+                if (GUI.Button(new Rect(cx + 88f + 1 * (pBtnW + 4f), cy, pBtnW, 20f), "Bold NATO", _optBtnStyle)) ApplyQuickVisualPreset(1);
+                if (GUI.Button(new Rect(cx + 88f + 2 * (pBtnW + 4f), cy, pBtnW, 20f), "Lines+Ticks", _optBtnStyle)) ApplyQuickVisualPreset(2);
+                if (GUI.Button(new Rect(cx + 88f + 3 * (pBtnW + 4f), cy, pBtnW, 20f), "Soft Wash", _optBtnStyle)) ApplyQuickVisualPreset(3);
+                cy += 24f;
+
+                GUI.DrawTexture(new Rect(cx, cy, cw, 1f), _btnNormalTex);
+                cy += 5f;
+
+                float thick = DrawOptionSlider(cx, ref cy, cw, "Line Thickness", Plugin.OverlayLineThickness.Value, 0.25f, 2.50f, $"{Plugin.OverlayLineThickness.Value:F2}x");
+                if (!Mathf.Approximately(thick, Plugin.OverlayLineThickness.Value)) { Plugin.OverlayLineThickness.Value = thick; changed = true; }
+
+                float lineOp = DrawOptionSlider(cx, ref cy, cw, "Line Opacity", Plugin.OverlayLineOpacity.Value, 0.10f, 1.00f, $"{Mathf.RoundToInt(Plugin.OverlayLineOpacity.Value * 100f)}%");
+                if (!Mathf.Approximately(lineOp, Plugin.OverlayLineOpacity.Value)) { Plugin.OverlayLineOpacity.Value = lineOp; changed = true; }
+
+                float bright = DrawOptionSlider(cx, ref cy, cw, "Color Brightness", Plugin.OverlayColorBrightness.Value, 0.35f, 1.00f, $"{Mathf.RoundToInt(Plugin.OverlayColorBrightness.Value * 100f)}%");
+                if (!Mathf.Approximately(bright, Plugin.OverlayColorBrightness.Value)) { Plugin.OverlayColorBrightness.Value = bright; changed = true; }
+
+                float fillOp = DrawOptionSlider(cx, ref cy, cw, "Hatch & Fill Opacity", Plugin.OverlayFillOpacity.Value, 0.00f, 1.20f, $"{Mathf.RoundToInt(Plugin.OverlayFillOpacity.Value * 100f)}%");
+                if (!Mathf.Approximately(fillOp, Plugin.OverlayFillOpacity.Value)) { Plugin.OverlayFillOpacity.Value = fillOp; changed = true; }
+
+                float blindOp = DrawOptionSlider(cx, ref cy, cw, "Blind-Spot Shade", Plugin.OverlayBlindShadeOpacity.Value, 0.00f, 1.20f, $"{Mathf.RoundToInt(Plugin.OverlayBlindShadeOpacity.Value * 100f)}%");
+                if (!Mathf.Approximately(blindOp, Plugin.OverlayBlindShadeOpacity.Value)) { Plugin.OverlayBlindShadeOpacity.Value = blindOp; changed = true; }
+
+                float spacing = DrawOptionSlider(cx, ref cy, cw, "Hatch Line Spacing", Plugin.OverlayHatchSpacing.Value, 14f, 48f, $"{Mathf.RoundToInt(Plugin.OverlayHatchSpacing.Value)}m");
+                if (!Mathf.Approximately(spacing, Plugin.OverlayHatchSpacing.Value)) { Plugin.OverlayHatchSpacing.Value = Mathf.Round(spacing); changed = true; }
+
+                float spotRad = DrawOptionSlider(cx, ref cy, cw, "Spotlight Radius", Plugin.OverlaySpotlightRadius.Value, 900f, 3600f, Plugin.OverlayCameraSpotlight.Value ? $"{Mathf.RoundToInt(Plugin.OverlaySpotlightRadius.Value)}m" : "OFF");
+                if (!Mathf.Approximately(spotRad, Plugin.OverlaySpotlightRadius.Value)) { Plugin.OverlaySpotlightRadius.Value = Mathf.Round(spotRad / 25f) * 25f; changed = true; }
+
+                cy += 3f;
+                GUI.DrawTexture(new Rect(cx, cy, cw, 1f), _btnNormalTex);
+                cy += 5f;
+
+                float qtrW = (cw - 12f) / 4f;
+                if (DrawTogglePill(new Rect(cx + 0 * (qtrW + 4f), cy, qtrW, 21f), "Blue LOS", Plugin.OverlayShowSightFrontier.Value)) { Plugin.OverlayShowSightFrontier.Value = !Plugin.OverlayShowSightFrontier.Value; changed = true; }
+                if (DrawTogglePill(new Rect(cx + 1 * (qtrW + 4f), cy, qtrW, 21f), "Amber Cover", Plugin.OverlayShowStealthCover.Value)) { Plugin.OverlayShowStealthCover.Value = !Plugin.OverlayShowStealthCover.Value; changed = true; }
+                if (DrawTogglePill(new Rect(cx + 2 * (qtrW + 4f), cy, qtrW, 21f), "Red Kill", Plugin.OverlayShowEnemyKillZones.Value)) { Plugin.OverlayShowEnemyKillZones.Value = !Plugin.OverlayShowEnemyKillZones.Value; changed = true; }
+                if (DrawTogglePill(new Rect(cx + 3 * (qtrW + 4f), cy, qtrW, 21f), "Selected Only", Plugin.OverlaySelectedPlatoonsOnly.Value))
+                {
+                    Plugin.OverlaySelectedPlatoonsOnly.Value = !Plugin.OverlaySelectedPlatoonsOnly.Value;
+                    _forceFullRebuildNext = true;
+                    _forceGeometryReextractNext = true;
+                    changed = true;
+                }
+                cy += 25f;
+
+                GUI.Label(new Rect(cx, cy, 84f, 19f), "Perf. Preset", _optSectionStyle);
+                string[] qLabels = { $"Auto ({_resolvedPreset})", "Low", "Med", "High", "Ultra" };
+                float qBtnW = (cw - 88f - 16f) / 5f;
+                for (int q = 0; q < 5; q++)
+                {
+                    bool isCur = (int)Plugin.OverlayQuality.Value == q;
+                    if (GUI.Button(new Rect(cx + 88f + q * (qBtnW + 4f), cy, qBtnW, 20f), qLabels[q], isCur ? _optBtnActiveStyle : _optBtnStyle))
+                    {
+                        Plugin.OverlayQuality.Value = (eOverlayQualityPreset)q;
+                        ApplyQualityPresetIfNeeded(force: true);
+                        if (CurrentMode != eTacticalOverlayMode.Off)
+                            SetMode(CurrentMode);
+                        changed = true;
+                    }
+                }
+                cy += 26f;
+
+                GUI.Label(new Rect(cx, cy + 1f, cw - 110f, 18f), $"<color=#8E98A6>Hold [{_cachedBannerKey}] when Off = Peek  •  {_fieldRes}x{_fieldRes} Grid  •  0.4 MB VRAM</color>", _optLabelStyle);
+                if (GUI.Button(new Rect(cx + cw - 106f, cy, 106f, 20f), "Reset Defaults", _optBtnStyle))
+                {
+                    ApplyQuickVisualPreset(0);
+                    Plugin.OverlayCameraSpotlight.Value = true;
+                    Plugin.OverlaySpotlightRadius.Value = 1850f;
+                    Plugin.OverlayInwardTicks.Value = true;
+                    Plugin.OverlayDashedSoftContours.Value = true;
+                    Plugin.OverlayAutoDimInCombat.Value = false;
+                    Plugin.OverlayHeloThreatContext.Value = true;
+                    Plugin.ShowKeyholeCrestHelper.Value = true;
+                    Plugin.HoldFireDuringScoot.Value = true;
+                    Plugin.ShowActiveOrderHUD.Value = true;
+                    Plugin.OverlayZoomAdaptiveLines.Value = true;
+                    Plugin.OverlaySelectedPlatoonsOnly.Value = false;
+                    Plugin.OverlayShowSightFrontier.Value = true;
+                    Plugin.OverlayShowStealthCover.Value = true;
+                    Plugin.OverlayShowEnemyKillZones.Value = true;
+                    Plugin.OverlayShowEnemySightlines.Value = true;
+                    Plugin.EnableCrisisAlerts.Value = true;
+                    Plugin.EnableAmbushAutoSlow.Value = false;
+                    Plugin.EnableEnemyThreatInspector.Value = true;
+                    Plugin.DefaultArtilleryFireAndDisplace.Value = true;
+                    Plugin.AutoReturnAfterRefit.Value = false;
+                    Plugin.IncludeQuarterSpeed.Value = false;
+                    Plugin.EnableAcousticBearingCones.Value = true;
+                    Plugin.EnableTotSync.Value = true;
+                    TacticalTimeController.SyncActivePanelIfPresent();
                     changed = true;
                 }
             }
-            cy += 26f;
-
-            GUI.Label(new Rect(cx, cy + 2f, cw - 114f, 18f), $"<color=#8E98A6>Hold [{_cachedBannerKey}] when Off = Peek  •  {_fieldRes}x{_fieldRes} Grid  •  0.4 MB VRAM</color>", _optLabelStyle);
-            if (GUI.Button(new Rect(cx + cw - 110f, cy, 110f, 21f), "Reset Defaults", _optBtnStyle))
+            else if (_optionsTabIndex == 1)
             {
-                ApplyQuickVisualPreset(0);
-                Plugin.OverlayCameraSpotlight.Value = true;
-                Plugin.OverlaySpotlightRadius.Value = 1850f;
-                Plugin.OverlayInwardTicks.Value = true;
-                Plugin.OverlayDashedSoftContours.Value = true;
-                Plugin.OverlayAutoDimInCombat.Value = false;
-                Plugin.OverlayHeloThreatContext.Value = true;
-                Plugin.ShowKeyholeCrestHelper.Value = true;
-                Plugin.HoldFireDuringScoot.Value = true;
-                Plugin.ShowActiveOrderHUD.Value = true;
-                Plugin.OverlayZoomAdaptiveLines.Value = true;
-                Plugin.OverlaySelectedPlatoonsOnly.Value = false;
-                Plugin.OverlayShowSightFrontier.Value = true;
-                Plugin.OverlayShowStealthCover.Value = true;
-                Plugin.OverlayShowEnemyKillZones.Value = true;
-                Plugin.OverlayShowEnemySightlines.Value = true;
-                Plugin.EnableCrisisAlerts.Value = true;
-                Plugin.EnableAmbushAutoSlow.Value = false;
-                Plugin.EnableEnemyThreatInspector.Value = true;
-                Plugin.DefaultArtilleryFireAndDisplace.Value = true;
-                Plugin.AutoReturnAfterRefit.Value = false;
-                Plugin.IncludeQuarterSpeed.Value = false;
-                Plugin.EnableAcousticBearingCones.Value = true;
-                Plugin.EnableTotSync.Value = true;
-                TacticalTimeController.SyncActivePanelIfPresent();
-                changed = true;
+                // TAB 1: TACTICAL FEATURES (Spacious 2x8 grid)
+                float halfW = (cw - 6f) * 0.5f;
+
+                if (DrawTogglePill(new Rect(cx, cy, halfW, 24f), "Camera Spotlight (No Horizon Glow)", Plugin.OverlayCameraSpotlight.Value)) { Plugin.OverlayCameraSpotlight.Value = !Plugin.OverlayCameraSpotlight.Value; changed = true; }
+                if (DrawTogglePill(new Rect(cx + halfW + 6f, cy, halfW, 24f), "Auto-Dim Until Plotting Order", Plugin.OverlayAutoDimInCombat.Value)) { Plugin.OverlayAutoDimInCombat.Value = !Plugin.OverlayAutoDimInCombat.Value; changed = true; }
+                cy += 28f;
+
+                if (DrawTogglePill(new Rect(cx, cy, halfW, 24f), "NATO Inward Tick Marks", Plugin.OverlayInwardTicks.Value)) { Plugin.OverlayInwardTicks.Value = !Plugin.OverlayInwardTicks.Value; changed = true; }
+                if (DrawTogglePill(new Rect(cx + halfW + 6f, cy, halfW, 24f), "Dashed Soft / Solid Hard Lines", Plugin.OverlayDashedSoftContours.Value)) { Plugin.OverlayDashedSoftContours.Value = !Plugin.OverlayDashedSoftContours.Value; changed = true; }
+                cy += 28f;
+
+                if (DrawTogglePill(new Rect(cx, cy, halfW, 24f), "Auto-Thin Lines on Close Zoom", Plugin.OverlayZoomAdaptiveLines.Value)) { Plugin.OverlayZoomAdaptiveLines.Value = !Plugin.OverlayZoomAdaptiveLines.Value; changed = true; }
+                if (DrawTogglePill(new Rect(cx + halfW + 6f, cy, halfW, 24f), "Helo Selection -> AA Threats", Plugin.OverlayHeloThreatContext.Value)) { Plugin.OverlayHeloThreatContext.Value = !Plugin.OverlayHeloThreatContext.Value; _forceFullRebuildNext = true; _forceGeometryReextractNext = true; changed = true; }
+                cy += 28f;
+
+                if (DrawTogglePill(new Rect(cx, cy, halfW, 24f), "Firing Crest Helper (Alt=Snap)", Plugin.ShowKeyholeCrestHelper.Value)) { Plugin.ShowKeyholeCrestHelper.Value = !Plugin.ShowKeyholeCrestHelper.Value; changed = true; }
+                if (DrawTogglePill(new Rect(cx + halfW + 6f, cy, halfW, 24f), "Silent Scoot + Order HUD", Plugin.HoldFireDuringScoot.Value)) { bool next = !Plugin.HoldFireDuringScoot.Value; Plugin.HoldFireDuringScoot.Value = next; Plugin.ShowActiveOrderHUD.Value = next; changed = true; }
+                cy += 28f;
+
+                if (DrawTogglePill(new Rect(cx, cy, halfW, 24f), "Crisis Alert Pills (` = Jump)", Plugin.EnableCrisisAlerts.Value)) { Plugin.EnableCrisisAlerts.Value = !Plugin.EnableCrisisAlerts.Value; changed = true; }
+                if (DrawTogglePill(new Rect(cx + halfW + 6f, cy, halfW, 24f), "Ambush Auto-Slow ([/] Speed)", Plugin.EnableAmbushAutoSlow.Value)) { Plugin.EnableAmbushAutoSlow.Value = !Plugin.EnableAmbushAutoSlow.Value; changed = true; }
+                cy += 28f;
+
+                if (DrawTogglePill(new Rect(cx, cy, halfW, 24f), "Enemy Click/Alt Threat Rings", Plugin.EnableEnemyThreatInspector.Value)) { Plugin.EnableEnemyThreatInspector.Value = !Plugin.EnableEnemyThreatInspector.Value; changed = true; }
+                if (DrawTogglePill(new Rect(cx + halfW + 6f, cy, halfW, 24f), "Arty Auto Fire & Displace", Plugin.DefaultArtilleryFireAndDisplace.Value)) { Plugin.DefaultArtilleryFireAndDisplace.Value = !Plugin.DefaultArtilleryFireAndDisplace.Value; changed = true; }
+                cy += 28f;
+
+                if (DrawTogglePill(new Rect(cx, cy, halfW, 24f), "Refit Auto-Return (K = Supply)", Plugin.AutoReturnAfterRefit.Value)) { Plugin.AutoReturnAfterRefit.Value = !Plugin.AutoReturnAfterRefit.Value; changed = true; }
+                if (DrawTogglePill(new Rect(cx + halfW + 6f, cy, halfW, 24f), "Include 0.25x Ultra-SlowMo", Plugin.IncludeQuarterSpeed.Value)) { Plugin.IncludeQuarterSpeed.Value = !Plugin.IncludeQuarterSpeed.Value; TacticalTimeController.SyncActivePanelIfPresent(); changed = true; }
+                cy += 28f;
+
+                if (DrawTogglePill(new Rect(cx, cy, halfW, 24f), "Counter-Battery & ATGM Cones", Plugin.EnableAcousticBearingCones.Value)) { Plugin.EnableAcousticBearingCones.Value = !Plugin.EnableAcousticBearingCones.Value; changed = true; }
+                if (DrawTogglePill(new Rect(cx + halfW + 6f, cy, halfW, 24f), "TOT Assault Sync (L / Alt)", Plugin.EnableTotSync.Value)) { Plugin.EnableTotSync.Value = !Plugin.EnableTotSync.Value; changed = true; }
+                cy += 36f;
+
+                GUI.Label(new Rect(cx, cy, cw, 20f), "<color=#9AA3B0>Tip: Every tactical action also has a dedicated button in the bottom-right Command Grid.</color>", _optLabelStyle);
+            }
+            else
+            {
+                // TAB 2: READABLE & LIVE-MODIFIABLE KEYBINDS (also synced with Settings -> Controls!)
+                var entries = ModKeybindRegistry.Entries;
+                for (int i = 0; i < entries.Length; i++)
+                {
+                    var desc = entries[i];
+                    var cfg = desc.GetEntry?.Invoke();
+                    KeyCode curKey = cfg != null ? cfg.Value : desc.DefaultKey;
+                    bool isListening = (_listeningKeybindIndex == i);
+
+                    GUI.Label(new Rect(cx, cy, 198f, 18f), $"<b>{desc.DisplayName}</b>", _optLabelStyle);
+                    GUI.Label(new Rect(cx + 200f, cy, 178f, 18f), desc.ShortDescription, _optDescStyle);
+
+                    string btnText = isListening ? "<color=#7CE0FF>Press Key...</color>" : ModKeybindRegistry.FormatKeyCode(curKey);
+                    if (GUI.Button(new Rect(cx + cw - 84f, cy, 84f, 18f), btnText, isListening ? _optBtnActiveStyle : _optBtnStyle))
+                    {
+                        _listeningKeybindIndex = isListening ? -1 : i;
+                    }
+                    cy += 19.5f;
+                }
+
+                cy += 5f;
+                GUI.DrawTexture(new Rect(cx, cy, cw, 1f), _btnNormalTex);
+                cy += 5f;
+
+                string footerHint = _listeningKeybindIndex >= 0
+                    ? "<color=#7CE0FF>Press any key to bind • Esc = Cancel • Backspace = Unbind</color>"
+                    : "<color=#8E98A6>Also modifiable in Esc -> Settings -> Controls</color>";
+                GUI.Label(new Rect(cx, cy + 1f, cw - 114f, 19f), footerHint, _optLabelStyle);
+
+                if (GUI.Button(new Rect(cx + cw - 110f, cy, 110f, 20f), "Reset Keybinds", _optBtnStyle))
+                {
+                    _listeningKeybindIndex = -1;
+                    ModKeybindRegistry.ResetAllToDefaults();
+                    NativeControlsSettingsInjector.SyncAllTabsFromConfig();
+                }
             }
 
             if (changed)
@@ -3773,11 +3789,11 @@ namespace RegimentsTacticalOrders
 
         private float DrawOptionSlider(float x, ref float y, float totalW, string label, float val, float min, float max, string valText)
         {
-            GUI.Label(new Rect(x, y, 138f, 19f), label, _optLabelStyle);
-            float sliderW = totalW - 144f - 54f;
-            float res = GUI.HorizontalSlider(new Rect(x + 144f, y + 4f, sliderW, 15f), val, min, max);
-            GUI.Label(new Rect(x + totalW - 50f, y, 50f, 19f), valText, _optValStyle);
-            y += 22f;
+            GUI.Label(new Rect(x, y, 134f, 17f), label, _optLabelStyle);
+            float sliderW = totalW - 140f - 52f;
+            float res = GUI.HorizontalSlider(new Rect(x + 140f, y + 3f, sliderW, 13f), val, min, max);
+            GUI.Label(new Rect(x + totalW - 48f, y, 48f, 17f), valText, _optValStyle);
+            y += 18f;
             return res;
         }
 
@@ -3913,6 +3929,18 @@ namespace RegimentsTacticalOrders
                     richText = true
                 };
                 _optLabelStyle.normal.textColor = new Color32(212, 218, 226, 255);
+            }
+
+            if (_optDescStyle == null)
+            {
+                _optDescStyle = new GUIStyle(GUI.skin.label)
+                {
+                    alignment = TextAnchor.MiddleLeft,
+                    fontSize = 10,
+                    wordWrap = false,
+                    clipping = TextClipping.Clip
+                };
+                _optDescStyle.normal.textColor = new Color32(142, 152, 166, 255);
             }
 
             if (_optValStyle == null)

@@ -10,6 +10,7 @@ using birdseye.Regiments.GUI.WorldGUI;
 using birdseye.Regiments.Platoons;
 using birdseye.Regiments.UserActions;
 using birdseye.Regiments.UserActions.Move;
+using birdseye.Regiments.Vision;
 
 namespace RegimentsTacticalOrders
 {
@@ -33,6 +34,14 @@ namespace RegimentsTacticalOrders
         private readonly GroupDestinationMaker _gdm = new GroupDestinationMaker();
         private readonly Dictionary<int, Vector3> _assignedPlatoonTargets = new Dictionary<int, Vector3>(8);
         private float _nextStepCheckTime;
+        private float _nextOverwatchLosAuditTime;
+
+        public bool IsPlatoonRepositioningForLos(PlatoonCore plt)
+        {
+            if (plt == null || !combatFreezeActive || IsPlatoonBoundingNow(plt))
+                return false;
+            return plt.movement != null && !plt.movement.IsDestinationReached();
+        }
 
         public bool IsPlatoonBoundingNow(PlatoonCore plt)
         {
@@ -113,6 +122,14 @@ namespace RegimentsTacticalOrders
             // Never abandon stationary overwatch accuracy while either element is Suppressed/Panicked or actively exchanging fire!
             combatFreezeActive = IsAnyElementPinnedOrEngaged(elementA) || IsAnyElementPinnedOrEngaged(elementB);
 
+            // Active Overwatch LOS Guard: If we are in contact and an Overwatch platoon is stuck behind trees/terrain
+            // with ZERO line-of-sight to the spotted enemy threatening the Bounders, nudge it forward/sideways onto a clear firing edge!
+            if (combatFreezeActive && Time.time >= _nextOverwatchLosAuditTime)
+            {
+                _nextOverwatchLosAuditTime = Time.time + 1.8f;
+                EnsureOverwatchElementsHaveContactLOS();
+            }
+
             if (!initialOverwatchEstablished)
             {
                 if (AreAllPlatoonsSettled(elementB))
@@ -165,7 +182,8 @@ namespace RegimentsTacticalOrders
             List<PlatoonCore> movers = aIsBounding ? elementA : elementB;
             Vector3 crestCenter = axisCrests[Mathf.Clamp(currentBoundIndex, 0, axisCrests.Count - 1)];
 
-            // Offset Element A (-rail) and Element B (+rail) so neither blocks the other's line of fire (widen to 110m when Company formations participate!)
+            // Offset Element A (-rail) and Element B (+rail) AND verify actual 3D LOS forward so neither element
+            // parks behind a treeline/hedgerow! (Widen to 110m when Company formations participate.)
             Vector3 fwd = finalFacing * Vector3.forward;
             fwd.y = 0f;
             if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.forward;
@@ -175,13 +193,265 @@ namespace RegimentsTacticalOrders
             float baseRail = hasCompany ? 110f : 58f;
             float railOffset = aIsBounding ? -baseRail : baseRail;
 
-            Vector3 railCenter = MapHeightQueries.GetAlignedPosition(crestCenter + right * railOffset, onlyPositive: true);
-            if (movers.Count > 0 && movers[0].path != null && !movers[0].parameters.isHelicopter && !movers[0].path.IsReachable(railCenter))
-            {
-                railCenter = crestCenter;
-            }
+            Vector3 lookTarget = ResolveForwardLookTarget(crestCenter, fwd);
+            Vector3 railCenter = (movers.Count > 0)
+                ? ResolveBestOverwatchRailPosition(movers[0], crestCenter, fwd, right, railOffset, lookTarget)
+                : MapHeightQueries.GetAlignedPosition(crestCenter + right * railOffset, onlyPositive: true);
 
             AssignElementDestinations(movers, railCenter, finalFacing);
+        }
+
+        private Vector3 ResolveForwardLookTarget(Vector3 fromPos, Vector3 fwd)
+        {
+            PlatoonCore nearestThreat = FindNearestSpottedEnemyThreat(fromPos, fwd);
+            if (nearestThreat != null && nearestThreat.isNotNull)
+                return nearestThreat.cachedPosition;
+
+            float distToFinal = Vector3.Distance(fromPos._XZ(), finalObjective._XZ());
+            float probeDist = Mathf.Clamp(distToFinal, 380f, 680f);
+            return MapHeightQueries.GetCoarseAlignedPosition(fromPos + fwd * probeDist, onlyPositive: true);
+        }
+
+        private static PlatoonCore FindNearestSpottedEnemyThreat(Vector3 refPos, Vector3 fwd)
+        {
+            var player = GameQueries.activePlayer;
+            if (player == null || VisibilityManager.active == null)
+                return null;
+
+            PlatoonCore best = null;
+            float bestScore = float.MaxValue;
+            var all = GameQueries.GetAllPlatoons();
+            if (all == null) return null;
+
+            for (int i = 0; i < all.Count; i++)
+            {
+                var ep = all[i];
+                if ((object)ep == null || !ep.isNotNull || ep.side == player.side || ep.isRetreating || !ep.IsSpotted())
+                    continue;
+
+                Vector3 delta = ep.cachedPositionXZ - refPos._XZ();
+                float dist = delta.magnitude;
+                if (dist < 40f || dist > 2200f) continue;
+
+                float dot = Vector3.Dot(delta / dist, fwd);
+                if (dot < -0.25f) continue; // Ignore enemies far behind the advance
+
+                float score = dist * (1.25f - 0.35f * Mathf.Clamp01(dot));
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    best = ep;
+                }
+            }
+            return best;
+        }
+
+        internal static bool HasClear3DOverwatchLOS(PlatoonCore observer, Vector3 candidateGround, Vector3 targetGround)
+        {
+            if (observer == null || !observer.isNotNull || LOSMap.active == null || !LOSMap.active.mapData.map.IsCreated || VisibilityManager.active == null)
+                return true;
+
+            Bounds bounds = MapInfo.GetPlayBounds();
+            Vector3 fromEye = candidateGround.PositiveY() + Vector3.up * 6f;
+            Vector3 toEye = targetGround.PositiveY() + Vector3.up * 6f;
+            float dist = Vector3.Distance(fromEye._XZ(), toEye._XZ());
+            if (dist < 25f) return true;
+
+            float maxVis = Mathf.Max(650f, TacticalMath.GetOurDirectWeaponRangeVs(observer, null));
+            float castLimit = Mathf.Min(dist + 30f, maxVis + 120f);
+            LOSCastNativeData cast = default;
+            cast = LOSMapCasterJobs.Cast(
+                cast,
+                fromEye,
+                toEye,
+                2f,
+                castLimit,
+                LOSMap.active.mapData,
+                bounds,
+                VisibilityManager.active.obscurData,
+                VisibilityManager.active.obscurData.IsCreated ? VisibilityManager.active.obscurCount : 0,
+                stopAtHeightBlock: true,
+                ignoreHeightDiff: false);
+
+            if (cast.hasHardBlock)
+                return false;
+
+            float effVis = LOSCastUtils.GetModifiedVisRange(cast.visReduction, cast.hasHedge, Mathf.Max(maxVis, VisionConsts.BestSensorVision));
+            return effVis >= Mathf.Min(dist * 0.88f, maxVis * 0.80f);
+        }
+
+        private static readonly float[] RailLatFracs = { 1.0f, 0.55f, 0.0f, 1.45f, -0.45f };
+        private static readonly float[] RailFwdOffsets = { 0f, 50f, 95f, -35f, 140f };
+
+        internal static Vector3 ResolveBestOverwatchRailPosition(
+            PlatoonCore samplePlt,
+            Vector3 crestCenter,
+            Vector3 fwd,
+            Vector3 right,
+            float preferredRailOffset,
+            Vector3 lookTargetWorld)
+        {
+            Vector3 fallback = MapHeightQueries.GetAlignedPosition(crestCenter + right * preferredRailOffset, onlyPositive: true);
+            if (samplePlt == null || !samplePlt.isNotNull)
+                return fallback;
+
+            Bounds playBounds = MapInfo.GetPlayBounds();
+            float baseGroundY = MapHeightQueries.GetCoarseHeightAt(crestCenter, onlyPositive: true);
+            bool hasLosMap = LOSMap.active != null && LOSMap.active.mapData.map.IsCreated;
+            float bestScore = float.MinValue;
+            Vector3 bestPos = fallback;
+            bool foundAnyLos = false;
+
+            for (int f = 0; f < RailFwdOffsets.Length; f++)
+            {
+                float fwdOff = RailFwdOffsets[f];
+                for (int l = 0; l < RailLatFracs.Length; l++)
+                {
+                    float latOff = preferredRailOffset * RailLatFracs[l];
+                    Vector3 cand = crestCenter + fwd * fwdOff + right * latOff;
+                    if (cand.x < playBounds.min.x + 30f || cand.x > playBounds.max.x - 30f
+                        || cand.z < playBounds.min.z + 30f || cand.z > playBounds.max.z - 30f)
+                    {
+                        continue;
+                    }
+
+                    cand.y = MapHeightQueries.GetCoarseHeightAt(cand, onlyPositive: true);
+                    if (samplePlt.path != null && !samplePlt.parameters.isHelicopter && !samplePlt.path.IsReachable(cand))
+                        continue;
+
+                    bool hasLos = HasClear3DOverwatchLOS(samplePlt, cand, lookTargetWorld);
+                    float score = hasLos ? 1000f : -600f;
+
+                    // Prefer elevated hull-down terrain and staying close to the assigned rail
+                    score += (cand.y - baseGroundY) * 6.0f;
+                    score -= Mathf.Abs(latOff - preferredRailOffset) * 0.45f;
+                    score -= Mathf.Abs(fwdOff) * 0.35f;
+
+                    // Bonus if on the forward firing edge of treeline/urban cover while STILL maintaining clear LOS!
+                    if (hasLos && hasLosMap)
+                    {
+                        LOSMap.active.mapData.SampleCell(cand, 2f, out int level, out _);
+                        if (level > 0) score += 28f;
+                    }
+
+                    if (score > bestScore)
+                    {
+                        bestScore = score;
+                        bestPos = cand;
+                        foundAnyLos = hasLos;
+                    }
+                }
+
+                // Early exit once we find a clean LOS firing position near the nominal crest
+                if (foundAnyLos && f <= 1)
+                    break;
+            }
+
+            return MapHeightQueries.GetAlignedPosition(bestPos, onlyPositive: true);
+        }
+
+        private void EnsureOverwatchElementsHaveContactLOS()
+        {
+            List<PlatoonCore> overwatchElem = (!initialOverwatchEstablished || aIsBounding) ? elementB : elementA;
+            List<PlatoonCore> boundElem = (!initialOverwatchEstablished || aIsBounding) ? elementA : elementB;
+            if (overwatchElem.Count == 0 || boundElem.Count == 0)
+                return;
+
+            Vector3 fwd = finalFacing * Vector3.forward;
+            fwd.y = 0f;
+            if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.forward;
+            fwd.Normalize();
+            Vector3 right = new Vector3(fwd.z, 0f, -fwd.x);
+
+            // Find the spotted enemy actively threatening our bounding element
+            Vector3 boundCenter = Vector3.zero;
+            int validBounds = 0;
+            for (int i = 0; i < boundElem.Count; i++)
+            {
+                if (boundElem[i] != null && boundElem[i].isNotNull)
+                {
+                    boundCenter += boundElem[i].cachedPosition;
+                    validBounds++;
+                }
+            }
+            if (validBounds == 0) return;
+            boundCenter /= validBounds;
+
+            PlatoonCore threat = FindNearestSpottedEnemyThreat(boundCenter, fwd);
+            if (threat == null || !threat.isNotNull)
+                return;
+
+            for (int i = 0; i < overwatchElem.Count; i++)
+            {
+                PlatoonCore ow = overwatchElem[i];
+                if (ow == null || !ow.isNotNull || ow.isRetreating)
+                    continue;
+
+                // Already moving to reposition or already engaging/seeing the threat -> don't interrupt!
+                if (ow.movement != null && !ow.movement.IsDestinationReached())
+                    continue;
+                if (ow.status != null && ow.status.attackingStatus.isActive)
+                    continue;
+                if (ow.vision != null && ow.vision.HasLOS(threat))
+                    continue;
+                if (HasClear3DOverwatchLOS(ow, ow.cachedPosition, threat.cachedPosition))
+                    continue;
+
+                // Overwatch platoon is sitting BLIND behind cover while teammates are in contact!
+                // Pull it forward/sideways (50m..180m) onto the nearest reachable clear-LOS firing position toward the threat!
+                Vector3 toThreat = threat.cachedPositionXZ - ow.cachedPositionXZ;
+                toThreat.y = 0f;
+                Vector3 dirToThreat = toThreat.sqrMagnitude > 1f ? toThreat.normalized : fwd;
+                Vector3 sideToThreat = new Vector3(dirToThreat.z, 0f, -dirToThreat.x);
+
+                Vector3 bestFiringPos = Vector3.zero;
+                float bestScore = float.MinValue;
+                float[] stepFwds = { 65f, 115f, 165f, 210f };
+                float[] stepLats = { 0f, -55f, 55f, -110f, 110f };
+                Bounds playBounds = MapInfo.GetPlayBounds();
+
+                for (int sf = 0; sf < stepFwds.Length; sf++)
+                {
+                    for (int sl = 0; sl < stepLats.Length; sl++)
+                    {
+                        Vector3 cand = ow.cachedPosition + dirToThreat * stepFwds[sf] + sideToThreat * stepLats[sl];
+                        if (cand.x < playBounds.min.x + 30f || cand.x > playBounds.max.x - 30f
+                            || cand.z < playBounds.min.z + 30f || cand.z > playBounds.max.z - 30f)
+                            continue;
+
+                        cand.y = MapHeightQueries.GetCoarseHeightAt(cand, onlyPositive: true);
+                        if (ow.path != null && !ow.parameters.isHelicopter && !ow.path.IsReachable(cand))
+                            continue;
+
+                        if (!HasClear3DOverwatchLOS(ow, cand, threat.cachedPosition))
+                            continue;
+
+                        float distMove = Vector3.Distance(ow.cachedPositionXZ, cand._XZ());
+                        float distToEnemy = Vector3.Distance(cand._XZ(), threat.cachedPositionXZ);
+                        float ourRange = TacticalMath.GetOurDirectWeaponRangeVs(ow, threat);
+                        float score = 500f - distMove * 1.4f + (cand.y - ow.cachedPosition.y) * 5f;
+                        if (distToEnemy <= ourRange) score += 220f;
+
+                        if (score > bestScore)
+                        {
+                            bestScore = score;
+                            bestFiringPos = cand;
+                        }
+                    }
+
+                    if (bestScore > float.MinValue)
+                        break; // Prefer shortest move that achieves direct LOS!
+                }
+
+                if (bestScore > float.MinValue)
+                {
+                    Vector3 alignedPos = MapHeightQueries.GetAlignedPosition(bestFiringPos, onlyPositive: true);
+                    Quaternion faceThreat = WPUtils.HorizontalLookAt(dirToThreat)._Y();
+                    _assignedPlatoonTargets[ow.cachedInstanceID] = alignedPos;
+                    IssueLegToPlatoon(ow, alignedPos, faceThreat);
+                    Plugin.DebugLog($"[BoundingOverwatch] Overwatch '{ow.callsign}' was blind behind cover during contact -> repositioning {Vector3.Distance(ow.cachedPositionXZ, alignedPos._XZ()):F0}m to firing edge.");
+                }
+            }
         }
 
         private static bool HasAnyCompanyPlatoon(List<PlatoonCore> elem)
@@ -279,7 +549,10 @@ namespace RegimentsTacticalOrders
                 if (_session == null) return "▶ BOUNDING";
                 bool bounding = _session.IsPlatoonBoundingNow(platoon);
                 if (_session.combatFreezeActive)
-                    return bounding ? "⏸ CONTACT • HOLDING" : "👁 OVERWATCHING CONTACT";
+                {
+                    if (bounding) return "⏸ CONTACT • HOLDING";
+                    return _session.IsPlatoonRepositioningForLos(platoon) ? "▶ TAKING FIRING LINE" : "👁 OVERWATCHING CONTACT";
+                }
                 return bounding ? "▶ BOUNDING FORWARD" : "👁 HULL-DOWN OVERWATCH";
             }
         }
@@ -446,15 +719,19 @@ namespace RegimentsTacticalOrders
                     _sessions.RemoveAt(i);
             }
 
-            // Alt + Y shortcut when 2+ eligible ground combat platoons are selected!
+            // Dedicated Bounding Overwatch hotkey (default H) OR Alt + Shoot&Scoot key (default Alt+Y) when 2+ combat platoons selected!
             if (TacticalEventBus.IsTacticalGameplayInputAllowed())
             {
                 bool altHeld = Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt);
                 bool ctrlOrShift = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)
                                 || Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+                KeyCode boundKey = Plugin.BoundingOverwatchHotkey != null ? Plugin.BoundingOverwatchHotkey.Value : KeyCode.H;
                 KeyCode yKey = Plugin.ShootAndScootHotkey != null ? Plugin.ShootAndScootHotkey.Value : KeyCode.Y;
 
-                if (altHeld && !ctrlOrShift && yKey != KeyCode.None && Input.GetKeyDown(yKey) && CanActivateForCurrentSelection())
+                bool triggerDirect = !altHeld && !ctrlOrShift && boundKey != KeyCode.None && Input.GetKeyDown(boundKey);
+                bool triggerAltY = altHeld && !ctrlOrShift && yKey != KeyCode.None && Input.GetKeyDown(yKey);
+
+                if ((triggerDirect || triggerAltY) && CanActivateForCurrentSelection())
                 {
                     if (BoundingOverwatchUserAction.instance != null)
                         InputStateController.active.PushCUA(BoundingOverwatchUserAction.instance);
@@ -545,14 +822,15 @@ namespace RegimentsTacticalOrders
                     p.ai.AddCommand(new BoundingElementCommand(session, alignedGoal, mcp));
                 }
 
-                // Dispatch Element B onto Crest 0 (+rail) to establish initial stationary hull-down overwatch!
+                // Dispatch Element B onto Crest 0 (+rail) with verified 3D forward LOS so initial Overwatch NEVER parks behind trees!
                 Vector3 right = new Vector3(axisDir.z, 0f, -axisDir.x);
                 Vector3 crest0 = session.axisCrests[0];
                 bool anyCoy = combatPlts.Any(cp => cp.isCompany);
                 float initRail = anyCoy ? 110f : 58f;
-                Vector3 overwatchStartPt = MapHeightQueries.GetAlignedPosition(crest0 + right * initRail, onlyPositive: true);
-                if (session.elementB[0].path != null && !session.elementB[0].parameters.isHelicopter && !session.elementB[0].path.IsReachable(overwatchStartPt))
-                    overwatchStartPt = crest0;
+                Vector3 initLookTarget = MapHeightQueries.GetCoarseAlignedPosition(
+                    crest0 + axisDir * Mathf.Clamp(totalDist * 0.65f, 400f, 750f), onlyPositive: true);
+                Vector3 overwatchStartPt = BoundingPairSession.ResolveBestOverwatchRailPosition(
+                    session.elementB[0], crest0, axisDir, right, initRail, initLookTarget);
 
                 session.currentBoundIndex = 0;
                 session.initialOverwatchEstablished = false;

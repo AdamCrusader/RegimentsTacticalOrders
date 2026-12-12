@@ -11,7 +11,7 @@ namespace RegimentsTacticalOrders
     {
         public const string PluginGuid = "com.regiments.tacticalorders";
         public const string PluginName = "Regiments Tactical Orders";
-        public const string PluginVersion = "2.5.1";
+        public const string PluginVersion = "2.5.2";
 
         public static ManualLogSource Log { get; private set; }
         public static Plugin Instance { get; private set; }
@@ -81,6 +81,7 @@ namespace RegimentsTacticalOrders
         // v2.5.0 Combined-Arms Synchronization (TOT Sync, Bounding Overwatch) & Acoustic Bearing Recon
         public static ConfigEntry<bool> EnableAcousticBearingCones { get; private set; }
         public static ConfigEntry<KeyCode> TotSyncArmHotkey { get; private set; }
+        public static ConfigEntry<KeyCode> BoundingOverwatchHotkey { get; private set; }
         public static ConfigEntry<bool> EnableTotSync { get; private set; }
 
         public static ConfigEntry<bool> DebugLogging { get; private set; }
@@ -398,6 +399,12 @@ namespace RegimentsTacticalOrders
                 KeyCode.L,
                 "Hotkey (L) while plotting Attack-Move, Shoot & Scoot, or Masked Move to arm Time-on-Target synchronization with active friendly Smoke or HE/Air strikes (holding Alt while clicking Attack-Move near a strike ring also snaps to TOT).");
 
+            BoundingOverwatchHotkey = Config.Bind(
+                "Hotkeys",
+                "BoundingOverwatchKey",
+                KeyCode.H,
+                "Hotkey (H) to activate Multi-Platoon Bounding Overwatch leapfrog when 2+ combat platoons are selected (Alt + Shoot&Scoot key also works).");
+
             EnableTotSync = Config.Bind(
                 "SmartOrders",
                 "EnableTimeOnTargetSync",
@@ -415,7 +422,7 @@ namespace RegimentsTacticalOrders
             _harmony = new Harmony(PluginGuid);
             _harmony.PatchAll();
 
-            Log.LogInfo($"{PluginName} v{PluginVersion} loaded! Hotkeys: Spot/Masked = {SpotPullBackHotkey.Value}/{MaskedMoveHotkey.Value}, Shoot&Scoot/ArtyDisplace/Bound = {ShootAndScootHotkey.Value} (Alt+{ShootAndScootHotkey.Value}), Resupply = {ResupplyReturnHotkey.Value}, TOT Sync = {TotSyncArmHotkey.Value}, Overlay = {VisionOverlayHotkey.Value}, Speed = {SpeedDownHotkey.Value}/{SpeedUpHotkey.Value}/{SlowMoToggleHotkey.Value}, Crisis = {CrisisJumpHotkey.Value}");
+            Log.LogInfo($"{PluginName} v{PluginVersion} loaded! Hotkeys: Spot/Masked = {SpotPullBackHotkey.Value}/{MaskedMoveHotkey.Value}, Shoot&Scoot/Bound = {ShootAndScootHotkey.Value}/{BoundingOverwatchHotkey.Value}, Resupply = {ResupplyReturnHotkey.Value}, TOT Sync = {TotSyncArmHotkey.Value}, Overlay = {VisionOverlayHotkey.Value}, Options = {VisionOverlayOptionsHotkey.Value}, Speed = {SpeedDownHotkey.Value}/{SpeedUpHotkey.Value}/{SlowMoToggleHotkey.Value}, Crisis = {CrisisJumpHotkey.Value}");
         }
 
         public static void SaveConfig()

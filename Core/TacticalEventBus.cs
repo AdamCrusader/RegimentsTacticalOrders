@@ -149,28 +149,14 @@ namespace RegimentsTacticalOrders
         }
 
         /// <summary>
-        /// Computes non-overlapping Virtual-1080p Y position for top-center banners below vanilla Timer/Phase/VictoryBar:
-        /// Slot 0: TacticalVisionOverlay banner (70f)
-        /// Slot 1: TacticalTimeController Ambush Auto-Slow banner
-        /// Slot 2: RefitRotationManager toast banner
+        /// Computes non-overlapping Virtual-1080p Y position for transient top-center toasts below vanilla Timer/Phase/VictoryBar:
+        /// Slot 0: TacticalTimeController Ambush Auto-Slow banner
+        /// Slot 1: RefitRotationManager toast banner
+        /// (TacticalVisionOverlay banner & Options panel now dock cleanly above the bottom-right Command Panel.)
         /// </summary>
         public static float GetTopCenterToastY(bool isRefitToast)
         {
             float y = 70f;
-            var ov = TacticalVisionOverlay.Instance;
-            if (ov != null)
-            {
-                if (ov.IsOptionsOpen)
-                {
-                    // Push transient toasts cleanly below the open Options panel
-                    float optTop = ov.CurrentMode != eTacticalOverlayMode.Off ? (70f + 46f) : 70f;
-                    y = optTop + 546f;
-                }
-                else if (ov.CurrentMode != eTacticalOverlayMode.Off)
-                {
-                    y += ov.IsTopBannerCollapsed ? 28f : 46f;
-                }
-            }
 
             if (isRefitToast && TacticalTimeController.IsAmbushAutoSlowBannerVisible)
             {
@@ -368,7 +354,7 @@ namespace RegimentsTacticalOrders
         /// </summary>
         public static bool IsTacticalGameplayInputAllowed()
         {
-            if (!GameQueries.isInScene || IsAnyModalOrEndScreenBlocking())
+            if (!GameQueries.isInScene || IsAnyModalOrEndScreenBlocking() || TacticalVisionOverlay.IsCapturingKeybind)
                 return false;
 
             var isc = InputStateController.active;

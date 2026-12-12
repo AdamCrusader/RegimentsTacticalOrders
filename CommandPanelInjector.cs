@@ -287,6 +287,181 @@ namespace RegimentsTacticalOrders
         }
     }
 
+    public class ModSettingsButtonController : CommandButtonController, IPointerEnterHandler, IPointerExitHandler
+    {
+        private static readonly Color IdleGoldColor = new Color32(238, 183, 92, 255);
+        private static readonly Color HoverGoldColor = new Color32(255, 224, 155, 255);
+        private static readonly Color ActiveWhiteColor = Color.white;
+        private bool _isHovered;
+
+        public void OnPointerEnter(PointerEventData eventData) => _isHovered = true;
+        public void OnPointerExit(PointerEventData eventData) => _isHovered = false;
+
+        protected override void Start()
+        {
+            hotkeyType = eCmdButton.None;
+            base.Start();
+            hotkeyCode = Plugin.VisionOverlayOptionsHotkey.Value;
+            UpdateButtonState();
+        }
+
+        protected override void OnDisable()
+        {
+            _isHovered = false;
+            base.OnDisable();
+        }
+
+        public override bool IsVisible() => true;
+
+        protected override bool IsInContext()
+        {
+            return TacticalVisionOverlay.Instance != null && TacticalVisionOverlay.Instance.IsOptionsOpen;
+        }
+
+        protected override void Update()
+        {
+            hotkeyCode = Plugin.VisionOverlayOptionsHotkey.Value;
+            if (button != null && !button.interactable) button.interactable = true;
+            if (icon != null && !icon.enabled) icon.enabled = true;
+            bool inCtx = IsInContext();
+            if (contextIcon != null) contextIcon.enabled = inCtx;
+            if (icon != null)
+                icon.color = inCtx ? ActiveWhiteColor : (_isHovered ? HoverGoldColor : IdleGoldColor);
+        }
+    }
+
+    public class MaskedMoveButtonController : TacticalModButtonBase
+    {
+        protected override void Start()
+        {
+            hotkeyType = eCmdButton.None;
+            base.Start();
+            hotkeyCode = Plugin.MaskedMoveHotkey.Value;
+        }
+
+        protected override void Update()
+        {
+            // Keep hotkeyCode updated for tooltip display; MaskedMoveUserAction/TacticalPathfinder handles J keypress
+            hotkeyCode = Plugin.MaskedMoveHotkey.Value;
+            bool inCtx = IsInContext();
+            if (contextIcon != null) contextIcon.enabled = IsVisible() && inCtx;
+            if (icon != null && icon.enabled)
+                icon.color = inCtx ? Color.white : (button != null && button.interactable ? new Color32(238, 183, 92, 255) : new Color32(140, 118, 76, 180));
+        }
+
+        protected override bool IsValidPlatoon(PlatoonCore plt)
+        {
+            return plt.isNotNull() && !plt.parameters.isStatic;
+        }
+
+        protected override bool IsInContext()
+        {
+            var mm = MaskedMoveUserAction.PeekInstance;
+            return mm != null && mm.hasContext;
+        }
+    }
+
+    public class BoundingOverwatchButtonController : TacticalModButtonBase
+    {
+        protected override void Start()
+        {
+            hotkeyType = eCmdButton.None;
+            base.Start();
+            hotkeyCode = Plugin.BoundingOverwatchHotkey.Value;
+        }
+
+        protected override void Update()
+        {
+            hotkeyCode = Plugin.BoundingOverwatchHotkey.Value;
+            bool canBound = BoundingOverwatchCoordinator.CanActivateForCurrentSelection();
+            if (button != null) button.interactable = canBound;
+            bool inCtx = IsInContext();
+            if (contextIcon != null) contextIcon.enabled = IsVisible() && inCtx;
+            if (icon != null && icon.enabled)
+                icon.color = inCtx ? Color.white : (canBound ? new Color32(238, 183, 92, 255) : new Color32(128, 112, 82, 120));
+        }
+
+        protected override bool IsValidPlatoon(PlatoonCore plt)
+        {
+            return plt.isNotNull() && BoundingOverwatchCoordinator.IsEligibleBoundingPlatoon(plt);
+        }
+
+        protected override bool IsInContext()
+        {
+            var bo = BoundingOverwatchUserAction.PeekInstance;
+            return bo != null && bo.hasContext;
+        }
+    }
+
+    public class ResupplyReturnButtonController : TacticalModButtonBase
+    {
+        protected override void Start()
+        {
+            hotkeyType = eCmdButton.None;
+            base.Start();
+            hotkeyCode = Plugin.ResupplyReturnHotkey.Value;
+        }
+
+        protected override void Update()
+        {
+            hotkeyCode = Plugin.ResupplyReturnHotkey.Value;
+            bool inCtx = IsInContext();
+            if (contextIcon != null) contextIcon.enabled = IsVisible() && inCtx;
+            if (icon != null && icon.enabled)
+                icon.color = inCtx ? Color.white : (button != null && button.interactable ? new Color32(238, 183, 92, 255) : new Color32(128, 112, 82, 120));
+        }
+
+        protected override bool IsValidPlatoon(PlatoonCore plt)
+        {
+            return plt.isNotNull() && !plt.parameters.isStatic && !plt.parameters.isSupply;
+        }
+
+        protected override bool IsInContext()
+        {
+            var sel = GameQueries.activePlayer?.selection?.list;
+            var mgr = RefitRotationManager.EnsureInstance();
+            if (sel != null && sel.Count > 0 && mgr != null)
+            {
+                for (int i = 0; i < sel.Count; i++)
+                {
+                    if (mgr.TryGetSavedPost(sel[i], out _))
+                        return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    public class TotSyncButtonController : TacticalModButtonBase
+    {
+        protected override void Start()
+        {
+            hotkeyType = eCmdButton.None;
+            base.Start();
+            hotkeyCode = Plugin.TotSyncArmHotkey.Value;
+        }
+
+        protected override void Update()
+        {
+            hotkeyCode = Plugin.TotSyncArmHotkey.Value;
+            bool inCtx = IsInContext();
+            if (contextIcon != null) contextIcon.enabled = IsVisible() && inCtx;
+            if (icon != null && icon.enabled)
+                icon.color = inCtx ? new Color32(120, 232, 255, 255) : (button != null && button.interactable ? new Color32(238, 183, 92, 255) : new Color32(128, 112, 82, 120));
+        }
+
+        protected override bool IsValidPlatoon(PlatoonCore plt)
+        {
+            return plt.isNotNull() && !plt.parameters.isStatic && !plt.parameters.isSupply;
+        }
+
+        protected override bool IsInContext()
+        {
+            var tot = TotSyncManager.EnsureInstance();
+            return tot != null && tot.IsTotArmed;
+        }
+    }
+
     /// <summary>
     /// High-resolution (128x128) antialiased thin-stroke procedural icons matching
     /// Regiments' native command icon stroke weight and inner padding.
@@ -299,6 +474,11 @@ namespace RegimentsTacticalOrders
         private static Sprite _shootScootSprite;
         private static Sprite _fireDisplaceSprite;
         private static Sprite _visionOverlaySprite;
+        private static Sprite _settingsGearSprite;
+        private static Sprite _maskedMoveSprite;
+        private static Sprite _boundingOverwatchSprite;
+        private static Sprite _resupplyReturnSprite;
+        private static Sprite _totSyncSprite;
 
         public static Sprite GetSpotPullBackSprite()
         {
@@ -326,6 +506,41 @@ namespace RegimentsTacticalOrders
             if (_visionOverlaySprite == null)
                 _visionOverlaySprite = CreateVisionOverlaySprite();
             return _visionOverlaySprite;
+        }
+
+        public static Sprite GetSettingsGearSprite()
+        {
+            if (_settingsGearSprite == null)
+                _settingsGearSprite = CreateSettingsGearSprite();
+            return _settingsGearSprite;
+        }
+
+        public static Sprite GetMaskedMoveSprite()
+        {
+            if (_maskedMoveSprite == null)
+                _maskedMoveSprite = CreateMaskedMoveSprite();
+            return _maskedMoveSprite;
+        }
+
+        public static Sprite GetBoundingOverwatchSprite()
+        {
+            if (_boundingOverwatchSprite == null)
+                _boundingOverwatchSprite = CreateBoundingOverwatchSprite();
+            return _boundingOverwatchSprite;
+        }
+
+        public static Sprite GetResupplyReturnSprite()
+        {
+            if (_resupplyReturnSprite == null)
+                _resupplyReturnSprite = CreateResupplyReturnSprite();
+            return _resupplyReturnSprite;
+        }
+
+        public static Sprite GetTotSyncSprite()
+        {
+            if (_totSyncSprite == null)
+                _totSyncSprite = CreateTotSyncSprite();
+            return _totSyncSprite;
         }
 
         private static Texture2D NewTex(int size = 128)
@@ -552,6 +767,105 @@ namespace RegimentsTacticalOrders
             tex.Apply();
             return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
         }
+
+        private static Sprite CreateSettingsGearSprite()
+        {
+            const int size = 128;
+            const float stroke = 3.0f;
+            var tex = NewTex(size);
+            float cx = 64f, cy = 64f;
+            DrawAARing(tex, cx, cy, 13f, stroke);
+            DrawAARing(tex, cx, cy, 26f, stroke);
+            for (int i = 0; i < 8; i++)
+            {
+                float a = i * (Mathf.PI * 2f / 8f);
+                Vector2 p0 = new Vector2(cx + Mathf.Cos(a) * 26f, cy + Mathf.Sin(a) * 26f);
+                Vector2 p1 = new Vector2(cx + Mathf.Cos(a) * 37f, cy + Mathf.Sin(a) * 37f);
+                DrawAALine(tex, p0, p1, 6.2f);
+            }
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+        }
+
+        private static Sprite CreateMaskedMoveSprite()
+        {
+            const int size = 128;
+            const float stroke = 3.0f;
+            var tex = NewTex(size);
+            // Hill / ridge silhouette + curved flanking arrow threading around cover
+            DrawAALine(tex, new Vector2(22f, 44f), new Vector2(54f, 66f), stroke);
+            DrawAALine(tex, new Vector2(54f, 66f), new Vector2(78f, 52f), stroke);
+            DrawAALine(tex, new Vector2(78f, 52f), new Vector2(104f, 44f), stroke);
+            // Curved route arrow over/around defilade
+            DrawAALine(tex, new Vector2(26f, 26f), new Vector2(38f, 76f), stroke);
+            DrawAALine(tex, new Vector2(38f, 76f), new Vector2(68f, 94f), stroke);
+            DrawAALine(tex, new Vector2(68f, 94f), new Vector2(96f, 82f), stroke);
+            DrawAALine(tex, new Vector2(96f, 82f), new Vector2(82f, 88f), stroke);
+            DrawAALine(tex, new Vector2(96f, 82f), new Vector2(87f, 69f), stroke);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+        }
+
+        private static Sprite CreateBoundingOverwatchSprite()
+        {
+            const int size = 128;
+            const float stroke = 3.0f;
+            var tex = NewTex(size);
+            // Two staggered NATO chevrons + leapfrog arc between left & right rails
+            DrawAALine(tex, new Vector2(26f, 34f), new Vector2(44f, 52f), stroke);
+            DrawAALine(tex, new Vector2(44f, 52f), new Vector2(62f, 34f), stroke);
+            DrawAALine(tex, new Vector2(66f, 70f), new Vector2(84f, 88f), stroke);
+            DrawAALine(tex, new Vector2(84f, 88f), new Vector2(102f, 70f), stroke);
+            // Leapfrog advance arc
+            DrawAALine(tex, new Vector2(44f, 56f), new Vector2(52f, 88f), 2.5f);
+            DrawAALine(tex, new Vector2(52f, 88f), new Vector2(76f, 96f), 2.5f);
+            DrawAALine(tex, new Vector2(84f, 62f), new Vector2(84f, 30f), 2.5f);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+        }
+
+        private static Sprite CreateResupplyReturnSprite()
+        {
+            const int size = 128;
+            const float stroke = 3.0f;
+            var tex = NewTex(size);
+            // Supply crate (cross inside box) + return U-turn arrow
+            DrawAALine(tex, new Vector2(30f, 54f), new Vector2(64f, 54f), stroke);
+            DrawAALine(tex, new Vector2(64f, 54f), new Vector2(64f, 88f), stroke);
+            DrawAALine(tex, new Vector2(64f, 88f), new Vector2(30f, 88f), stroke);
+            DrawAALine(tex, new Vector2(30f, 88f), new Vector2(30f, 54f), stroke);
+            DrawAALine(tex, new Vector2(47f, 62f), new Vector2(47f, 80f), 2.6f);
+            DrawAALine(tex, new Vector2(38f, 71f), new Vector2(56f, 71f), 2.6f);
+            // Return loop arrow on right/bottom
+            DrawAALine(tex, new Vector2(76f, 82f), new Vector2(96f, 82f), stroke);
+            DrawAALine(tex, new Vector2(96f, 82f), new Vector2(96f, 38f), stroke);
+            DrawAALine(tex, new Vector2(96f, 38f), new Vector2(48f, 38f), stroke);
+            DrawAALine(tex, new Vector2(48f, 38f), new Vector2(60f, 48f), stroke);
+            DrawAALine(tex, new Vector2(48f, 38f), new Vector2(60f, 28f), stroke);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+        }
+
+        private static Sprite CreateTotSyncSprite()
+        {
+            const int size = 128;
+            const float stroke = 3.0f;
+            var tex = NewTex(size);
+            // Synchronized stopwatch / TOT crosshair
+            DrawAARing(tex, 64f, 60f, 30f, stroke);
+            DrawAALine(tex, new Vector2(56f, 96f), new Vector2(72f, 96f), stroke);
+            DrawAALine(tex, new Vector2(64f, 90f), new Vector2(64f, 96f), stroke);
+            // Clock hands
+            DrawAALine(tex, new Vector2(64f, 60f), new Vector2(64f, 78f), stroke);
+            DrawAALine(tex, new Vector2(64f, 60f), new Vector2(79f, 53f), stroke);
+            DrawAADisc(tex, 64f, 60f, 3.2f);
+            // Outer crosshair ticks
+            DrawAALine(tex, new Vector2(24f, 60f), new Vector2(32f, 60f), 2.5f);
+            DrawAALine(tex, new Vector2(96f, 60f), new Vector2(104f, 60f), 2.5f);
+            DrawAALine(tex, new Vector2(64f, 20f), new Vector2(64f, 28f), 2.5f);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+        }
     }
 
     internal class ModColumnAligner : MonoBehaviour
@@ -559,13 +873,11 @@ namespace RegimentsTacticalOrders
         public RectTransform stopParent;
         public RectTransform attackParent;
         public RectTransform sampleButton;
-        public GridLayoutGroup modGrid;
+        public GridLayoutGroup deckGrid;
 
         private RectTransform _self;
-        private Canvas _rootCanvas;
         private GridLayoutGroup _cachedAttackGrid;
         private GridLayoutGroup _cachedStopGrid;
-        private readonly List<Button> _reusableButtons = new List<Button>(64);
         private float _recheckTimer;
         private int _settledFrames;
         private static readonly Vector3[] WorldCornersBuf = new Vector3[4];
@@ -589,7 +901,7 @@ namespace RegimentsTacticalOrders
 
         private void LateUpdate()
         {
-            if (_self == null || stopParent == null || attackParent == null)
+            if (_self == null || stopParent == null || attackParent == null || deckGrid == null)
                 return;
 
             if (_settledFrames > 10)
@@ -614,82 +926,26 @@ namespace RegimentsTacticalOrders
                 ? _cachedAttackGrid.spacing
                 : ((object)_cachedStopGrid != null ? _cachedStopGrid.spacing : new Vector2(3f, 3f));
 
-            if (modGrid != null)
-            {
-                modGrid.cellSize = cellSize;
-                modGrid.spacing = spacing;
-            }
-
             Transform root = _self.parent;
             GetLocalRectInRoot(root, stopParent, out Vector2 stopMin, out Vector2 stopMax);
             GetLocalRectInRoot(root, attackParent, out Vector2 attackMin, out Vector2 attackMax);
 
-            float gapX = attackMin.x - stopMax.x;
-            if (gapX < 1f || gapX > 40f)
-                gapX = spacing.x;
+            // Stack the 4x2 Tactical Orders Deck directly ABOVE the vanilla Stop ('X') + 3x3 Command Panel,
+            // strictly from stopMin.x to attackMax.x so it NEVER overlaps NEW TF IN or the central unit bar!
+            float deckWidth = attackMax.x - stopMin.x;
+            float cellW = Mathf.Max(48f, (deckWidth - spacing.x * 3f) / 4f);
+            float rowHeight = Mathf.Round(cellSize.y * 0.74f);
+            float deckHeight = rowHeight * 2f + spacing.y;
 
-            float targetWidth = cellSize.x;
-            float attackHeight = attackMax.y - attackMin.y;
-            float stopHeight = stopMax.y - stopMin.y;
-            float targetHeight = attackHeight > 10f ? attackHeight : stopHeight;
-            float anchorLeftX = stopMin.x;
+            deckGrid.cellSize = new Vector2(cellW, rowHeight);
+            deckGrid.spacing = spacing;
 
-            if ((object)_rootCanvas == null)
-            {
-                var c = _self.GetComponentInParent<Canvas>();
-                if ((object)c != null) _rootCanvas = c.rootCanvas;
-            }
-            if ((object)_rootCanvas != null)
-            {
-                float scanLeftLimit = stopMin.x - (targetWidth + gapX) * 2.4f;
-                _reusableButtons.Clear();
-                _rootCanvas.GetComponentsInChildren(false, _reusableButtons);
-                for (int pass = 0; pass < 2; pass++)
-                {
-                    bool shiftedThisPass = false;
-                    for (int i = 0; i < _reusableButtons.Count; i++)
-                    {
-                        Button b = _reusableButtons[i];
-                        if ((object)b == null || !b.gameObject.activeInHierarchy)
-                            continue;
-                        Transform bt = b.transform;
-                        if (bt.IsChildOf(_self) || bt.IsChildOf(stopParent) || bt.IsChildOf(attackParent))
-                            continue;
+            Vector3 desiredPos = new Vector3(stopMin.x, attackMax.y + spacing.y, stopParent.localPosition.z);
+            Vector2 desiredSize = new Vector2(deckWidth, deckHeight);
 
-                        RectTransform brt = bt as RectTransform;
-                        if ((object)brt == null || brt.rect.width < 10f || brt.rect.height < 10f)
-                            continue;
-
-                        GetLocalRectInRoot(root, brt, out Vector2 bMin, out Vector2 bMax);
-                        bool overlapsY = bMax.y > (attackMin.y + 8f) && bMin.y < (attackMax.y - 8f);
-                        if (!overlapsY)
-                            continue;
-
-                        if (bMax.x > (anchorLeftX - gapX - targetWidth + 4f) && bMin.x < (anchorLeftX + 4f) && bMin.x > scanLeftLimit)
-                        {
-                            if (bMin.x < anchorLeftX)
-                            {
-                                anchorLeftX = bMin.x;
-                                shiftedThisPass = true;
-                            }
-                        }
-                    }
-                    if (!shiftedThisPass)
-                        break;
-                }
-            }
-
-            float targetMaxX = anchorLeftX - gapX;
-            float targetMinX = targetMaxX - targetWidth;
-            float targetMinY = attackMin.y;
-
-            Vector3 desiredPos = new Vector3(targetMinX, targetMinY, stopParent.localPosition.z);
-            Vector2 desiredSize = new Vector2(targetWidth, targetHeight);
-
-            bool posOrSizeDirty = (_self.localPosition - desiredPos).sqrMagnitude > 0.25f
-                               || (_self.sizeDelta - desiredSize).sqrMagnitude > 0.25f;
-
-            if (_settledFrames == 0 || posOrSizeDirty)
+            if (_settledFrames == 0
+                || (_self.localPosition - desiredPos).sqrMagnitude > 0.25f
+                || (_self.sizeDelta - desiredSize).sqrMagnitude > 0.25f)
             {
                 _self.anchorMin = new Vector2(0.5f, 0.5f);
                 _self.anchorMax = new Vector2(0.5f, 0.5f);
@@ -716,15 +972,26 @@ namespace RegimentsTacticalOrders
     internal static class CommandPanelInjector
     {
         private const string ModColumnName = "Mod_TacticalOrdersColumn";
+        private const string ModTopRowName = "Mod_TacticalOrdersTopRow";
         private const string SpotBtnName = "Mod_SpotAndPullBackButton";
         private const string ShootBtnName = "Mod_ShootAndScootButton";
         private const string OverlayBtnName = "Mod_VisionOverlayButton";
+        private const string SettingsBtnName = "Mod_SettingsButton";
+        private const string MaskedMoveBtnName = "Mod_MaskedMoveButton";
+        private const string BoundingBtnName = "Mod_BoundingOverwatchButton";
+        private const string ResupplyBtnName = "Mod_ResupplyReturnButton";
+        private const string TotSyncBtnName = "Mod_TotSyncButton";
 
         private enum eModBtnKind
         {
             SpotAndPullBack,
             ShootAndScoot,
-            VisionOverlay
+            VisionOverlay,
+            ModSettings,
+            MaskedMove,
+            BoundingOverwatch,
+            ResupplyReturn,
+            TotSync
         }
 
         private static void Postfix(CommandPanel __instance)
@@ -800,87 +1067,104 @@ namespace RegimentsTacticalOrders
                     cellSize = art.rect.size;
                 }
 
-                float colStep = cellSize.x + spacing.x;
+                // Build a single clean 4x2 Tactical Orders Deck stacked directly ABOVE the vanilla
+                // Stop ('X') + 3x3 Command Panel (4 columns wide, 2 rows tall) so it NEVER extends
+                // left into NEW TF IN or behind the central unit card bar at any aspect ratio!
+                var deckObj = new GameObject(ModColumnName, typeof(RectTransform));
+                deckObj.layer = 5; // UI layer so CursorData.isOverUI blocks SelectionUserAction click-through
+                var deckBlocker = deckObj.AddComponent<Image>();
+                deckBlocker.color = new Color(0f, 0f, 0f, 0f);
+                deckBlocker.raycastTarget = true;
 
-                // Create a dedicated 1-column container immediately to the LEFT of stopParent (the Stop 'X' column),
-                // copying stopParent's exact vertical anchors, pivot, sizeDelta, and Y position so it aligns
-                // row-for-row with both the Stop column and the 3x3 main grid without touching either vanilla container!
-                var colObj = new GameObject(ModColumnName, typeof(RectTransform));
-                var colRect = colObj.GetComponent<RectTransform>();
-                colRect.SetParent(panelRoot, false);
+                var deckRect = deckObj.GetComponent<RectTransform>();
+                deckRect.SetParent(panelRoot, false);
+                var deckLayoutElem = deckObj.AddComponent<LayoutElement>();
+                deckLayoutElem.ignoreLayout = true;
 
-                colRect.anchorMin = stopParent.anchorMin;
-                colRect.anchorMax = stopParent.anchorMax;
-                colRect.pivot = stopParent.pivot;
-                colRect.localScale = stopParent.localScale;
-                colRect.localRotation = stopParent.localRotation;
+                var deckGrid = deckObj.AddComponent<GridLayoutGroup>();
+                deckGrid.cellSize = new Vector2(cellSize.x, Mathf.Round(cellSize.y * 0.74f));
+                deckGrid.spacing = spacing;
+                deckGrid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+                deckGrid.constraintCount = 4;
+                deckGrid.startCorner = GridLayoutGroup.Corner.UpperLeft;
+                deckGrid.startAxis = GridLayoutGroup.Axis.Horizontal;
+                deckGrid.childAlignment = TextAnchor.UpperLeft;
 
-                if (Mathf.Approximately(stopParent.anchorMin.x, stopParent.anchorMax.x))
-                {
-                    colRect.sizeDelta = new Vector2(cellSize.x, stopParent.sizeDelta.y);
-                    // Place 1 column step to the left of stopParent's left edge
-                    float stopLeftX = stopParent.anchoredPosition.x - stopParent.pivot.x * stopParent.sizeDelta.x;
-                    float targetLeftX = stopLeftX - colStep;
-                    colRect.anchoredPosition = new Vector2(
-                        targetLeftX + colRect.pivot.x * colRect.sizeDelta.x,
-                        stopParent.anchoredPosition.y);
-                }
-                else
-                {
-                    colRect.offsetMin = new Vector2(stopParent.offsetMin.x - colStep, stopParent.offsetMin.y);
-                    colRect.offsetMax = new Vector2(stopParent.offsetMin.x - spacing.x, stopParent.offsetMax.y);
-                }
-
-                // Ignore parent LayoutGroup if panelRoot uses one, so vanilla columns never shift
-                var layoutElem = colObj.AddComponent<LayoutElement>();
-                layoutElem.ignoreLayout = true;
-
-                var modGrid = colObj.AddComponent<GridLayoutGroup>();
-                modGrid.cellSize = cellSize;
-                modGrid.spacing = spacing;
-                if (stopGrid != null)
-                {
-                    modGrid.padding = new RectOffset(stopGrid.padding.left, stopGrid.padding.right, stopGrid.padding.top, stopGrid.padding.bottom);
-                }
-                modGrid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-                modGrid.constraintCount = 1;
-                modGrid.startCorner = GridLayoutGroup.Corner.LowerLeft;
-                modGrid.startAxis = GridLayoutGroup.Axis.Vertical;
-                modGrid.childAlignment = TextAnchor.LowerCenter;
+                // Row 1 (Top): Tools, Vision & Support [F8 Settings | U Vision | K Resupply | L TOT Sync]
+                CreateModButton(
+                    __instance.reverseCmdButton,
+                    deckRect,
+                    SettingsBtnName,
+                    TacticalIconFactory.GetSettingsGearSprite(),
+                    "Mod Settings & Keybinds\nOpen Visuals, Tactical Feature Toggles, and Live Rebindable Keybinds.",
+                    eModBtnKind.ModSettings);
 
                 CreateModButton(
                     __instance.reverseCmdButton,
-                    colRect,
+                    deckRect,
+                    OverlayBtnName,
+                    TacticalIconFactory.GetVisionOverlaySprite(),
+                    "Tactical Vision & Threat Map\nLeft-Click: Cycle Mode (Off -> Blind Spots -> Kill-Zones -> Combined)\nRight-Click (or Shift+U): Customize Line Width, Brightness & Style",
+                    eModBtnKind.VisionOverlay);
+
+                CreateModButton(
+                    __instance.reverseCmdButton,
+                    deckRect,
+                    ResupplyBtnName,
+                    TacticalIconFactory.GetResupplyReturnSprite(),
+                    "Resupply & Return\nSaves frontline post, safely disengages to nearest active on-map RefitZone, and pops a 1-click Return Pill when refitted.",
+                    eModBtnKind.ResupplyReturn);
+
+                CreateModButton(
+                    __instance.attackCmdButton,
+                    deckRect,
+                    TotSyncBtnName,
+                    TacticalIconFactory.GetTotSyncSprite(),
+                    "Time-on-Target (TOT) Assault Sync\nArms TOT synchronization for your next Attack-Move, Shoot & Scoot, or Masked Move to hit Smoke bloom or cross HE Blast Safe Line.",
+                    eModBtnKind.TotSync);
+
+                // Row 2 (Bottom, flush above vanilla X + 3x3): Combat Maneuvers [G Spot | J Masked | Y Shoot&Scoot | H Bound]
+                CreateModButton(
+                    __instance.reverseCmdButton,
+                    deckRect,
                     SpotBtnName,
                     TacticalIconFactory.GetSpotPullBackSprite(),
                     "Spot & Pull Back / Masked Move\nLeft-Click: Advance until enemy spotted, then reverse outside range.\nRight-Click (or J): Plot Covered / Dead-Ground Masked Route.",
                     eModBtnKind.SpotAndPullBack);
 
                 CreateModButton(
+                    __instance.reverseCmdButton,
+                    deckRect,
+                    MaskedMoveBtnName,
+                    TacticalIconFactory.GetMaskedMoveSprite(),
+                    "Masked Move (Covered Route)\nPlots a 3-5 waypoint dead-ground & forest route around spotted enemy kill-zones.\nHold Alt at click for Attack-Move posture.",
+                    eModBtnKind.MaskedMove);
+
+                CreateModButton(
                     __instance.attackCmdButton,
-                    colRect,
+                    deckRect,
                     ShootBtnName,
                     TacticalIconFactory.GetShootScootSprite(),
                     "Shoot & Scoot\nAdvance to attack once (one volley), then reverse outside enemy range.",
                     eModBtnKind.ShootAndScoot);
 
                 CreateModButton(
-                    __instance.reverseCmdButton,
-                    colRect,
-                    OverlayBtnName,
-                    TacticalIconFactory.GetVisionOverlaySprite(),
-                    "Tactical Vision & Threat Map\nLeft-Click: Cycle Mode (Off -> Blind Spots -> Kill-Zones -> Combined)\nRight-Click (or Shift+U): Customize Line Width, Brightness & Style",
-                    eModBtnKind.VisionOverlay);
+                    __instance.attackCmdButton,
+                    deckRect,
+                    BoundingBtnName,
+                    TacticalIconFactory.GetBoundingOverwatchSprite(),
+                    "Bounding Overwatch (2+ Combat Units)\nSplits selected platoons into Overwatch & Bounding elements that leapfrog crest-to-crest with verified 3D LOS.",
+                    eModBtnKind.BoundingOverwatch);
 
-                var aligner = colObj.AddComponent<ModColumnAligner>();
+                var aligner = deckObj.AddComponent<ModColumnAligner>();
                 aligner.stopParent = stopParent;
                 aligner.attackParent = attackParent;
                 aligner.sampleButton = __instance.attackCmdButton.GetComponent<RectTransform>();
-                aligner.modGrid = modGrid;
+                aligner.deckGrid = deckGrid;
 
-                LayoutRebuilder.ForceRebuildLayoutImmediate(colRect);
+                LayoutRebuilder.ForceRebuildLayoutImmediate(deckRect);
 
-                Plugin.Log.LogInfo($"Injected 1x3 Tactical Orders column left of Stop column (cellSize={cellSize}, spacing={spacing}).");
+                Plugin.Log.LogInfo($"Injected 4x2 Tactical Orders Deck above Command Panel (cellSize={cellSize}, spacing={spacing}).");
             }
             catch (System.Exception ex)
             {
@@ -923,6 +1207,21 @@ namespace RegimentsTacticalOrders
                 case eModBtnKind.VisionOverlay:
                     newCtrl = clone.AddComponent<VisionOverlayButtonController>();
                     break;
+                case eModBtnKind.ModSettings:
+                    newCtrl = clone.AddComponent<ModSettingsButtonController>();
+                    break;
+                case eModBtnKind.MaskedMove:
+                    newCtrl = clone.AddComponent<MaskedMoveButtonController>();
+                    break;
+                case eModBtnKind.BoundingOverwatch:
+                    newCtrl = clone.AddComponent<BoundingOverwatchButtonController>();
+                    break;
+                case eModBtnKind.ResupplyReturn:
+                    newCtrl = clone.AddComponent<ResupplyReturnButtonController>();
+                    break;
+                case eModBtnKind.TotSync:
+                    newCtrl = clone.AddComponent<TotSyncButtonController>();
+                    break;
                 default:
                     newCtrl = clone.AddComponent<SpotAndPullBackButtonController>();
                     break;
@@ -936,7 +1235,24 @@ namespace RegimentsTacticalOrders
             if (iconRef != null && iconSprite != null)
             {
                 iconRef.sprite = iconSprite;
+                iconRef.preserveAspect = true;
                 iconRef.color = new Color32(238, 183, 92, 255);
+            }
+
+            // Guarantee every Graphic/Transform in the cloned button stays on UI layer (5) and
+            // is NEVER tagged "UI_DontBlock", so CursorData.isOverUI stays true and clicking a
+            // mod button never passes through to SelectionUserAction.ProcessEmptyClick().
+            var allTransforms = clone.GetComponentsInChildren<Transform>(true);
+            for (int i = 0; i < allTransforms.Length; i++)
+            {
+                GameObject go = allTransforms[i].gameObject;
+                go.layer = 5;
+                if (go.CompareTag("UI_DontBlock"))
+                    go.tag = "Untagged";
+            }
+            if (btnRef != null && btnRef.targetGraphic != null)
+            {
+                btnRef.targetGraphic.raycastTarget = true;
             }
 
             if (btnRef != null)
@@ -966,6 +1282,43 @@ namespace RegimentsTacticalOrders
                         btnRef.onClick.AddListener(() =>
                         {
                             TacticalVisionOverlay.EnsureInstance().CycleMode();
+                        });
+                        break;
+                    case eModBtnKind.ModSettings:
+                        btnRef.onClick.AddListener(() =>
+                        {
+                            TacticalVisionOverlay.EnsureInstance().ToggleOptionsPanel();
+                        });
+                        break;
+                    case eModBtnKind.MaskedMove:
+                        btnRef.onClick.AddListener(() =>
+                        {
+                            if (InputStateController.active != null && MaskedMoveUserAction.instance != null)
+                                InputStateController.active.PushCUA(MaskedMoveUserAction.instance);
+                        });
+                        break;
+                    case eModBtnKind.BoundingOverwatch:
+                        btnRef.onClick.AddListener(() =>
+                        {
+                            if (BoundingOverwatchCoordinator.CanActivateForCurrentSelection()
+                                && InputStateController.active != null
+                                && BoundingOverwatchUserAction.instance != null)
+                            {
+                                InputStateController.active.PushCUA(BoundingOverwatchUserAction.instance);
+                            }
+                        });
+                        break;
+                    case eModBtnKind.ResupplyReturn:
+                        btnRef.onClick.AddListener(() =>
+                        {
+                            RefitRotationManager.EnsureInstance().TriggerForCurrentSelection(bypassTrenchConfirm: false);
+                        });
+                        break;
+                    case eModBtnKind.TotSync:
+                        btnRef.onClick.AddListener(() =>
+                        {
+                            var tot = TotSyncManager.EnsureInstance();
+                            tot.IsTotArmed = !tot.IsTotArmed;
                         });
                         break;
                     default:
