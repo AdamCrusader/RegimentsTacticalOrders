@@ -74,7 +74,8 @@ try {
     function New-NormalizedZip {
         param(
             [string]$SourceDir,
-            [string]$DestinationZip
+            [string]$DestinationZip,
+            [System.IO.Compression.CompressionLevel]$CompressionLevel = [System.IO.Compression.CompressionLevel]::Optimal
         )
         if (Test-Path $DestinationZip) { Remove-Item $DestinationZip -Force }
         $parent = Split-Path -Parent $DestinationZip
@@ -92,7 +93,7 @@ try {
                         $zip,
                         $f.FullName,
                         $rel,
-                        [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
+                        $CompressionLevel) | Out-Null
                 }
             } finally {
                 $zip.Dispose()
@@ -215,7 +216,7 @@ try {
         $PayloadZipPath = Join-Path $InstallerObjDir "payload.zip"
         $AppIconPath = Join-Path $InstallerObjDir "tactical.ico"
 
-        New-NormalizedZip -SourceDir $PayloadStage -DestinationZip $PayloadZipPath
+        New-NormalizedZip -SourceDir $PayloadStage -DestinationZip $PayloadZipPath -CompressionLevel ([System.IO.Compression.CompressionLevel]::NoCompression)
         New-TacticalIconFile -OutIcoPath $AppIconPath
 
         $AllInOneZip = Join-Path $ReleaseDir "RegimentsTacticalOrders_v${Version}_AllInOne.zip"

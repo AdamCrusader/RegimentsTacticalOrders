@@ -9,6 +9,7 @@
     <Company>AdamCrusader</Company>
     <Description>1-Click Offline Installer &amp; Uninstaller for Regiments Tactical Orders &amp; NATO Vision Overlay</Description>
     <LangVersion>latest</LangVersion>
+    <Deterministic>false</Deterministic>
     <DebugType>none</DebugType>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon Condition="'$(AppIconPath)' != '' and Exists('$(AppIconPath)')">$(AppIconPath)</ApplicationIcon>
