@@ -27,10 +27,13 @@ namespace RegimentsTacticalOrders
             new ModKeybindDescriptor { DisplayName = "Mod Settings & Keybinds", ShortDescription = "Open Settings & Keybinds", GetEntry = () => Plugin.VisionOverlayOptionsHotkey, DefaultKey = KeyCode.F8 },
             new ModKeybindDescriptor { DisplayName = "Spot & Pull Back", ShortDescription = "Spot enemy, then reverse", GetEntry = () => Plugin.SpotPullBackHotkey, DefaultKey = KeyCode.G },
             new ModKeybindDescriptor { DisplayName = "Masked Move (Covered Route)", ShortDescription = "Dead-ground safe route", GetEntry = () => Plugin.MaskedMoveHotkey, DefaultKey = KeyCode.J },
-            new ModKeybindDescriptor { DisplayName = "Shoot & Scoot / Arty Displace", ShortDescription = "Volley & scoot / Arty", GetEntry = () => Plugin.ShootAndScootHotkey, DefaultKey = KeyCode.Y },
+            new ModKeybindDescriptor { DisplayName = "Shoot & Scoot / Arty / AA", ShortDescription = "Volley / Arty / AA Ambush", GetEntry = () => Plugin.ShootAndScootHotkey, DefaultKey = KeyCode.Y },
             new ModKeybindDescriptor { DisplayName = "Bounding Overwatch (2+ Units)", ShortDescription = "3D LOS crest leapfrog", GetEntry = () => Plugin.BoundingOverwatchHotkey, DefaultKey = KeyCode.H },
             new ModKeybindDescriptor { DisplayName = "Resupply & Return", ShortDescription = "Refit on-map & return", GetEntry = () => Plugin.ResupplyReturnHotkey, DefaultKey = KeyCode.K },
             new ModKeybindDescriptor { DisplayName = "Time-on-Target (TOT) Sync", ShortDescription = "Sync to Smoke or HE", GetEntry = () => Plugin.TotSyncArmHotkey, DefaultKey = KeyCode.L },
+            new ModKeybindDescriptor { DisplayName = "Air-Assault NOE Insertion", ShortDescription = "AA-masked LZ & RTB", GetEntry = () => Plugin.AirAssaultHotkey, DefaultKey = KeyCode.N },
+            new ModKeybindDescriptor { DisplayName = "Convoy 300m & Scatter (2+)", ShortDescription = "300m road march & scatter", GetEntry = () => Plugin.ConvoyDrillHotkey, DefaultKey = KeyCode.Semicolon },
+            new ModKeybindDescriptor { DisplayName = "Backlight Flare Aim-Snap", ShortDescription = "Offset illum behind enemy", GetEntry = () => Plugin.BacklightSnapHotkey, DefaultKey = KeyCode.M },
             new ModKeybindDescriptor { DisplayName = "Tactical Speed Down", ShortDescription = "Step speed down (0.5x)", GetEntry = () => Plugin.SpeedDownHotkey, DefaultKey = KeyCode.LeftBracket },
             new ModKeybindDescriptor { DisplayName = "Tactical Speed Up", ShortDescription = "Step speed up", GetEntry = () => Plugin.SpeedUpHotkey, DefaultKey = KeyCode.RightBracket },
             new ModKeybindDescriptor { DisplayName = "Tactical Slow-Mo Toggle", ShortDescription = "Toggle 0.50x <-> 1.00x", GetEntry = () => Plugin.SlowMoToggleHotkey, DefaultKey = KeyCode.Backslash },
@@ -46,6 +49,13 @@ namespace RegimentsTacticalOrders
                 case KeyCode.RightBracket: return "]";
                 case KeyCode.Backslash: return "\\";
                 case KeyCode.BackQuote: return "` (Tilde)";
+                case KeyCode.Semicolon: return ";";
+                case KeyCode.Quote: return "'";
+                case KeyCode.Comma: return ",";
+                case KeyCode.Period: return ".";
+                case KeyCode.Slash: return "/";
+                case KeyCode.Minus: return "-";
+                case KeyCode.Equals: return "=";
                 default: return key.ToString();
             }
         }

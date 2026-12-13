@@ -3805,52 +3805,92 @@ namespace RegimentsTacticalOrders
                     Plugin.IncludeQuarterSpeed.Value = false;
                     Plugin.EnableAcousticBearingCones.Value = true;
                     Plugin.EnableTotSync.Value = true;
+                    if (Plugin.EnableConvoySpacing != null) Plugin.EnableConvoySpacing.Value = true;
+                    if (Plugin.BacklightSnapEnabled != null) Plugin.BacklightSnapEnabled.Value = true;
+                    if (Plugin.AaAmbushEngageFraction != null) Plugin.AaAmbushEngageFraction.Value = 0.78f;
                     TacticalTimeController.SyncActivePanelIfPresent();
                     changed = true;
                 }
             }
             else if (_optionsTabIndex == 1)
             {
-                // TAB 1: TACTICAL FEATURES (Spacious 2x8 grid)
+                // TAB 1: TACTICAL FEATURES (9x2 toggle grid + AA Ambush WEZ slider)
                 float halfW = (cw - 6f) * 0.5f;
 
-                if (DrawTogglePill(new Rect(cx, cy, halfW, 24f), "Camera Spotlight (No Horizon Glow)", Plugin.OverlayCameraSpotlight.Value)) { Plugin.OverlayCameraSpotlight.Value = !Plugin.OverlayCameraSpotlight.Value; changed = true; }
-                if (DrawTogglePill(new Rect(cx + halfW + 6f, cy, halfW, 24f), "Auto-Dim Until Plotting Order", Plugin.OverlayAutoDimInCombat.Value)) { Plugin.OverlayAutoDimInCombat.Value = !Plugin.OverlayAutoDimInCombat.Value; changed = true; }
-                cy += 28f;
+                if (DrawTogglePill(new Rect(cx, cy, halfW, 22f), "Camera Spotlight (No Horizon Glow)", Plugin.OverlayCameraSpotlight.Value)) { Plugin.OverlayCameraSpotlight.Value = !Plugin.OverlayCameraSpotlight.Value; changed = true; }
+                if (DrawTogglePill(new Rect(cx + halfW + 6f, cy, halfW, 22f), "Auto-Dim Until Plotting Order", Plugin.OverlayAutoDimInCombat.Value)) { Plugin.OverlayAutoDimInCombat.Value = !Plugin.OverlayAutoDimInCombat.Value; changed = true; }
+                cy += 25f;
 
-                if (DrawTogglePill(new Rect(cx, cy, halfW, 24f), "NATO Inward Tick Marks", Plugin.OverlayInwardTicks.Value)) { Plugin.OverlayInwardTicks.Value = !Plugin.OverlayInwardTicks.Value; changed = true; }
-                if (DrawTogglePill(new Rect(cx + halfW + 6f, cy, halfW, 24f), "Dashed Soft / Solid Hard Lines", Plugin.OverlayDashedSoftContours.Value)) { Plugin.OverlayDashedSoftContours.Value = !Plugin.OverlayDashedSoftContours.Value; changed = true; }
-                cy += 28f;
+                if (DrawTogglePill(new Rect(cx, cy, halfW, 22f), "NATO Inward Tick Marks", Plugin.OverlayInwardTicks.Value)) { Plugin.OverlayInwardTicks.Value = !Plugin.OverlayInwardTicks.Value; changed = true; }
+                if (DrawTogglePill(new Rect(cx + halfW + 6f, cy, halfW, 22f), "Dashed Soft / Solid Hard Lines", Plugin.OverlayDashedSoftContours.Value)) { Plugin.OverlayDashedSoftContours.Value = !Plugin.OverlayDashedSoftContours.Value; changed = true; }
+                cy += 25f;
 
-                if (DrawTogglePill(new Rect(cx, cy, halfW, 24f), "Auto-Thin Lines on Close Zoom", Plugin.OverlayZoomAdaptiveLines.Value)) { Plugin.OverlayZoomAdaptiveLines.Value = !Plugin.OverlayZoomAdaptiveLines.Value; changed = true; }
-                if (DrawTogglePill(new Rect(cx + halfW + 6f, cy, halfW, 24f), "Helo Selection -> AA Threats", Plugin.OverlayHeloThreatContext.Value)) { Plugin.OverlayHeloThreatContext.Value = !Plugin.OverlayHeloThreatContext.Value; _forceFullRebuildNext = true; _forceGeometryReextractNext = true; changed = true; }
-                cy += 28f;
+                if (DrawTogglePill(new Rect(cx, cy, halfW, 22f), "Auto-Thin Lines on Close Zoom", Plugin.OverlayZoomAdaptiveLines.Value)) { Plugin.OverlayZoomAdaptiveLines.Value = !Plugin.OverlayZoomAdaptiveLines.Value; changed = true; }
+                if (DrawTogglePill(new Rect(cx + halfW + 6f, cy, halfW, 22f), "Helo Selection -> AA Threats", Plugin.OverlayHeloThreatContext.Value)) { Plugin.OverlayHeloThreatContext.Value = !Plugin.OverlayHeloThreatContext.Value; _forceFullRebuildNext = true; _forceGeometryReextractNext = true; changed = true; }
+                cy += 25f;
 
-                if (DrawTogglePill(new Rect(cx, cy, halfW, 24f), "Firing Crest Helper (Alt=Snap)", Plugin.ShowKeyholeCrestHelper.Value)) { Plugin.ShowKeyholeCrestHelper.Value = !Plugin.ShowKeyholeCrestHelper.Value; changed = true; }
-                if (DrawTogglePill(new Rect(cx + halfW + 6f, cy, halfW, 24f), "Silent Scoot + Order HUD", Plugin.HoldFireDuringScoot.Value)) { bool next = !Plugin.HoldFireDuringScoot.Value; Plugin.HoldFireDuringScoot.Value = next; Plugin.ShowActiveOrderHUD.Value = next; changed = true; }
-                cy += 28f;
+                if (DrawTogglePill(new Rect(cx, cy, halfW, 22f), "Firing Crest Helper (Alt=Snap)", Plugin.ShowKeyholeCrestHelper.Value)) { Plugin.ShowKeyholeCrestHelper.Value = !Plugin.ShowKeyholeCrestHelper.Value; changed = true; }
+                if (DrawTogglePill(new Rect(cx + halfW + 6f, cy, halfW, 22f), "Silent Scoot + Order HUD", Plugin.HoldFireDuringScoot.Value)) { bool next = !Plugin.HoldFireDuringScoot.Value; Plugin.HoldFireDuringScoot.Value = next; Plugin.ShowActiveOrderHUD.Value = next; changed = true; }
+                cy += 25f;
 
-                if (DrawTogglePill(new Rect(cx, cy, halfW, 24f), "Crisis Alert Pills (` = Jump)", Plugin.EnableCrisisAlerts.Value)) { Plugin.EnableCrisisAlerts.Value = !Plugin.EnableCrisisAlerts.Value; changed = true; }
-                if (DrawTogglePill(new Rect(cx + halfW + 6f, cy, halfW, 24f), "Ambush Auto-Slow ([/] Speed)", Plugin.EnableAmbushAutoSlow.Value)) { Plugin.EnableAmbushAutoSlow.Value = !Plugin.EnableAmbushAutoSlow.Value; changed = true; }
-                cy += 28f;
+                if (DrawTogglePill(new Rect(cx, cy, halfW, 22f), "Crisis Alert Pills (` = Jump)", Plugin.EnableCrisisAlerts.Value)) { Plugin.EnableCrisisAlerts.Value = !Plugin.EnableCrisisAlerts.Value; changed = true; }
+                if (DrawTogglePill(new Rect(cx + halfW + 6f, cy, halfW, 22f), "Ambush Auto-Slow ([/] Speed)", Plugin.EnableAmbushAutoSlow.Value)) { Plugin.EnableAmbushAutoSlow.Value = !Plugin.EnableAmbushAutoSlow.Value; changed = true; }
+                cy += 25f;
 
-                if (DrawTogglePill(new Rect(cx, cy, halfW, 24f), "Enemy Click/Alt Threat Rings", Plugin.EnableEnemyThreatInspector.Value)) { Plugin.EnableEnemyThreatInspector.Value = !Plugin.EnableEnemyThreatInspector.Value; changed = true; }
-                if (DrawTogglePill(new Rect(cx + halfW + 6f, cy, halfW, 24f), "Arty Auto Fire & Displace", Plugin.DefaultArtilleryFireAndDisplace.Value)) { Plugin.DefaultArtilleryFireAndDisplace.Value = !Plugin.DefaultArtilleryFireAndDisplace.Value; changed = true; }
-                cy += 28f;
+                if (DrawTogglePill(new Rect(cx, cy, halfW, 22f), "Enemy Click/Alt Threat Rings", Plugin.EnableEnemyThreatInspector.Value)) { Plugin.EnableEnemyThreatInspector.Value = !Plugin.EnableEnemyThreatInspector.Value; changed = true; }
+                if (DrawTogglePill(new Rect(cx + halfW + 6f, cy, halfW, 22f), "Arty Auto Fire & Displace", Plugin.DefaultArtilleryFireAndDisplace.Value)) { Plugin.DefaultArtilleryFireAndDisplace.Value = !Plugin.DefaultArtilleryFireAndDisplace.Value; changed = true; }
+                cy += 25f;
 
-                if (DrawTogglePill(new Rect(cx, cy, halfW, 24f), "Refit Auto-Return (K = Supply)", Plugin.AutoReturnAfterRefit.Value)) { Plugin.AutoReturnAfterRefit.Value = !Plugin.AutoReturnAfterRefit.Value; changed = true; }
-                if (DrawTogglePill(new Rect(cx + halfW + 6f, cy, halfW, 24f), "Include 0.25x Ultra-SlowMo", Plugin.IncludeQuarterSpeed.Value)) { Plugin.IncludeQuarterSpeed.Value = !Plugin.IncludeQuarterSpeed.Value; TacticalTimeController.SyncActivePanelIfPresent(); changed = true; }
-                cy += 28f;
+                if (DrawTogglePill(new Rect(cx, cy, halfW, 22f), "Refit Auto-Return (K = Supply)", Plugin.AutoReturnAfterRefit.Value)) { Plugin.AutoReturnAfterRefit.Value = !Plugin.AutoReturnAfterRefit.Value; changed = true; }
+                if (DrawTogglePill(new Rect(cx + halfW + 6f, cy, halfW, 22f), "Include 0.25x Ultra-SlowMo", Plugin.IncludeQuarterSpeed.Value)) { Plugin.IncludeQuarterSpeed.Value = !Plugin.IncludeQuarterSpeed.Value; TacticalTimeController.SyncActivePanelIfPresent(); changed = true; }
+                cy += 25f;
 
-                if (DrawTogglePill(new Rect(cx, cy, halfW, 24f), "Counter-Battery & ATGM Cones", Plugin.EnableAcousticBearingCones.Value)) { Plugin.EnableAcousticBearingCones.Value = !Plugin.EnableAcousticBearingCones.Value; changed = true; }
-                if (DrawTogglePill(new Rect(cx + halfW + 6f, cy, halfW, 24f), "TOT Assault Sync (L / Alt)", Plugin.EnableTotSync.Value)) { Plugin.EnableTotSync.Value = !Plugin.EnableTotSync.Value; changed = true; }
-                cy += 36f;
+                if (DrawTogglePill(new Rect(cx, cy, halfW, 22f), "Counter-Battery & ATGM Cones", Plugin.EnableAcousticBearingCones.Value)) { Plugin.EnableAcousticBearingCones.Value = !Plugin.EnableAcousticBearingCones.Value; changed = true; }
+                if (DrawTogglePill(new Rect(cx + halfW + 6f, cy, halfW, 22f), "TOT Assault Sync (L / Alt)", Plugin.EnableTotSync.Value)) { Plugin.EnableTotSync.Value = !Plugin.EnableTotSync.Value; changed = true; }
+                cy += 25f;
 
-                GUI.Label(new Rect(cx, cy, cw, 20f), "<color=#9AA3B0>Tip: Every tactical action also has a dedicated button in the bottom-right Command Grid.</color>", _optLabelStyle);
+                bool convoyOn = Plugin.EnableConvoySpacing == null || Plugin.EnableConvoySpacing.Value;
+                if (DrawTogglePill(new Rect(cx, cy, halfW, 22f), "300m Convoy & Scatter (;)", convoyOn))
+                {
+                    if (Plugin.EnableConvoySpacing != null) Plugin.EnableConvoySpacing.Value = !convoyOn;
+                    changed = true;
+                }
+                bool backlightOn = Plugin.BacklightSnapEnabled == null || Plugin.BacklightSnapEnabled.Value;
+                if (DrawTogglePill(new Rect(cx + halfW + 6f, cy, halfW, 22f), "Backlight Flare Aim-Snap (M)", backlightOn))
+                {
+                    NightIllumDirector.EnsureInstance().BacklightSnapEnabled = !backlightOn;
+                    changed = true;
+                }
+                cy += 26f;
+
+                GUI.DrawTexture(new Rect(cx, cy, cw, 1f), _btnNormalTex);
+                cy += 5f;
+
+                float curAaFrac = Plugin.AaAmbushEngageFraction != null
+                    ? Mathf.Clamp(Plugin.AaAmbushEngageFraction.Value, 0.60f, 0.92f)
+                    : 0.78f;
+                float nextAaFrac = DrawOptionSlider(
+                    cx,
+                    ref cy,
+                    cw,
+                    "AA Ambush Engage %",
+                    curAaFrac,
+                    0.60f,
+                    0.92f,
+                    $"{Mathf.RoundToInt(curAaFrac * 100f)}%");
+                float snappedAaFrac = Mathf.Clamp(Mathf.Round(nextAaFrac * 100f) * 0.01f, 0.60f, 0.92f);
+                if (Plugin.AaAmbushEngageFraction != null && !Mathf.Approximately(snappedAaFrac, Plugin.AaAmbushEngageFraction.Value))
+                {
+                    Plugin.AaAmbushEngageFraction.Value = snappedAaFrac;
+                    changed = true;
+                }
+
+                cy += 4f;
+                GUI.Label(new Rect(cx, cy, cw, 19f), "<color=#9AA3B0>Tip: N = Air-Assault NOE  •  Y on Dedicated AA = AA Ambush WEZ  •  ; = 300m Convoy.</color>", _optLabelStyle);
             }
             else
             {
-                // TAB 2: READABLE & LIVE-MODIFIABLE KEYBINDS (also synced with Settings -> Controls!)
+                // TAB 2: READABLE & LIVE-MODIFIABLE KEYBINDS (15 rows, also synced with Settings -> Controls!)
                 var entries = ModKeybindRegistry.Entries;
                 for (int i = 0; i < entries.Length; i++)
                 {
@@ -3859,18 +3899,18 @@ namespace RegimentsTacticalOrders
                     KeyCode curKey = cfg != null ? cfg.Value : desc.DefaultKey;
                     bool isListening = (_listeningKeybindIndex == i);
 
-                    GUI.Label(new Rect(cx, cy, 198f, 18f), $"<b>{desc.DisplayName}</b>", _optLabelStyle);
-                    GUI.Label(new Rect(cx + 200f, cy, 178f, 18f), desc.ShortDescription, _optDescStyle);
+                    GUI.Label(new Rect(cx, cy, 198f, 16f), $"<b>{desc.DisplayName}</b>", _optLabelStyle);
+                    GUI.Label(new Rect(cx + 200f, cy, 178f, 16f), desc.ShortDescription, _optDescStyle);
 
                     string btnText = isListening ? "<color=#7CE0FF>Press Key...</color>" : ModKeybindRegistry.FormatKeyCode(curKey);
-                    if (GUI.Button(new Rect(cx + cw - 84f, cy, 84f, 18f), btnText, isListening ? _optBtnActiveStyle : _optBtnStyle))
+                    if (GUI.Button(new Rect(cx + cw - 84f, cy, 84f, 15.5f), btnText, isListening ? _optBtnActiveStyle : _optBtnStyle))
                     {
                         _listeningKeybindIndex = isListening ? -1 : i;
                     }
-                    cy += 19.5f;
+                    cy += 16.6f;
                 }
 
-                cy += 5f;
+                cy += 3f;
                 GUI.DrawTexture(new Rect(cx, cy, cw, 1f), _btnNormalTex);
                 cy += 5f;
 
