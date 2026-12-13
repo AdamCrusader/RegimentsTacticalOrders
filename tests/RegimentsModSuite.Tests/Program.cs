@@ -75,6 +75,10 @@ namespace RegimentsModSuite.Tests
                 ("BlackBoxTacViewTests.RecorderUpdateLifecycle_PostPhaseMenuAfterUnloadSession_HoldsChunksAndNeverRestarts", BlackBoxTacViewTests.RecorderUpdateLifecycle_PostPhaseMenuAfterUnloadSession_HoldsChunksAndNeverRestarts),
                 ("BlackBoxTacViewTests.TacViewReentrancyAndInjectedButtonVisibility_BlocksDoubleEnterAndSyncsWithFadeGroupAndHudHide", BlackBoxTacViewTests.TacViewReentrancyAndInjectedButtonVisibility_BlocksDoubleEnterAndSyncsWithFadeGroupAndHudHide),
                 ("BlackBoxTacViewTests.RuntimeFiles_NeverBypassUnityObjectLifetimeWithObjectCast", BlackBoxTacViewTests.RuntimeFiles_NeverBypassUnityObjectLifetimeWithObjectCast),
+                ("RedStormRadioNetTests.TrySubmitEvent_NonPenetratingFrontalBouncesIgnored_And25sCooldownEnforced", RedStormRadioNetTests.TrySubmitEvent_NonPenetratingFrontalBouncesIgnored_And25sCooldownEnforced),
+                ("RedStormRadioNetTests.TryPopNextReady_DropsStaleMessagesOlderThan5Seconds_AndRespects4p5sSilenceGap", RedStormRadioNetTests.TryPopNextReady_DropsStaleMessagesOlderThan5Seconds_AndRespects4p5sSilenceGap),
+                ("RedStormRadioNetTests.RadioDuckingCurve_MutedOrZeroVoiceVolume_NeverDucks_AndFreezesOnFocusLoss", RedStormRadioNetTests.RadioDuckingCurve_MutedOrZeroVoiceVolume_NeverDucks_AndFreezesOnFocusLoss),
+                ("RedStormRadioNetTests.FormatBrevity_All11NationalitiesAndUnknownId_ProducesClippedMilitaryCallsigns", RedStormRadioNetTests.FormatBrevity_All11NationalitiesAndUnknownId_ProducesClippedMilitaryCallsigns),
             };
 
             int passed = 0;

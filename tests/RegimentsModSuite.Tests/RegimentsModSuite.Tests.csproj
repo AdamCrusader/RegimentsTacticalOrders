@@ -19,6 +19,7 @@
     <Compile Include="..\..\Recon\NightIllumMath.cs" Link="Recon\NightIllumMath.cs" />
     <Compile Include="..\..\mods\Regiments.BlackBoxTacView\Core\RbbTelemetryCodec.cs" Link="BlackBoxTacView\RbbTelemetryCodec.cs" />
     <Compile Include="..\..\mods\Regiments.BlackBoxTacView\Core\NewsreelDirectorLogic.cs" Link="BlackBoxTacView\NewsreelDirectorLogic.cs" />
+    <Compile Include="..\..\mods\Regiments.RedStormRadioNet\Core\RadioTrafficScheduler.cs" Link="Phase2B\RadioTrafficScheduler.cs" />
     <Reference Include="System" />
     <Reference Include="System.Core" />
   </ItemGroup>

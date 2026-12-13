@@ -12,6 +12,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RegimentsModSuite.Tests", "
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Regiments.BlackBoxTacView", "mods\Regiments.BlackBoxTacView\Regiments.BlackBoxTacView.csproj", "{8B42D1E5-3A27-4C91-9B10-1F82A6D7E105}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Regiments.RedStormRadioNet", "mods\Regiments.RedStormRadioNet\Regiments.RedStormRadioNet.csproj", "{8B42D1E5-3A27-4C91-9B10-1F82A6D7E106}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -38,5 +40,9 @@ Global
 		{8B42D1E5-3A27-4C91-9B10-1F82A6D7E105}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{8B42D1E5-3A27-4C91-9B10-1F82A6D7E105}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{8B42D1E5-3A27-4C91-9B10-1F82A6D7E105}.Release|Any CPU.Build.0 = Release|Any CPU
+		{8B42D1E5-3A27-4C91-9B10-1F82A6D7E106}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{8B42D1E5-3A27-4C91-9B10-1F82A6D7E106}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{8B42D1E5-3A27-4C91-9B10-1F82A6D7E106}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{8B42D1E5-3A27-4C91-9B10-1F82A6D7E106}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal
