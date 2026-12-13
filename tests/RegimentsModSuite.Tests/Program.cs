@@ -72,6 +72,8 @@ namespace RegimentsModSuite.Tests
                 ("BlackBoxTacViewTests.ReadAllValidChunks_TruncatedTailBytes_RecoversAllComplete5sChunksCleanly", BlackBoxTacViewTests.ReadAllValidChunks_TruncatedTailBytes_RecoversAllComplete5sChunksCleanly),
                 ("BlackBoxTacViewTests.EncodeChunk_30Minute80PlatoonBattle_CompressesUnder4MB", BlackBoxTacViewTests.EncodeChunk_30Minute80PlatoonBattle_CompressesUnder4MB),
                 ("BlackBoxTacViewTests.BuildHighlightCuts_SelectsNonOverlappingPeakActionCutsUnder90Seconds", BlackBoxTacViewTests.BuildHighlightCuts_SelectsNonOverlappingPeakActionCutsUnder90Seconds),
+                ("BlackBoxTacViewTests.RecorderUpdateLifecycle_PostPhaseMenuAfterUnloadSession_HoldsChunksAndNeverRestarts", BlackBoxTacViewTests.RecorderUpdateLifecycle_PostPhaseMenuAfterUnloadSession_HoldsChunksAndNeverRestarts),
+                ("BlackBoxTacViewTests.TacViewReentrancyAndInjectedButtonVisibility_BlocksDoubleEnterAndSyncsWithFadeGroupAndHudHide", BlackBoxTacViewTests.TacViewReentrancyAndInjectedButtonVisibility_BlocksDoubleEnterAndSyncsWithFadeGroupAndHudHide),
             };
 
             int passed = 0;

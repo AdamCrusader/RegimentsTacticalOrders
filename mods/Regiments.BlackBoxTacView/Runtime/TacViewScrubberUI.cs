@@ -114,7 +114,9 @@ namespace Regiments.BlackBoxTacView
 
         // uGUI battle-end button injection tracking
         private GameObject _injectedPostBattleButtonGo;
+        private FadeGroup _injectedPostBattleFadeGroup;
         private GameObject _injectedPostPhaseButtonGo;
+        private FadeGroup _injectedPostPhaseFadeGroup;
 
         // Cached OnGUI textures & styles
         private Texture2D _whiteTex;
@@ -165,6 +167,7 @@ namespace Regiments.BlackBoxTacView
         {
             if (!GameQueries.isInScene || !GameQueries.isSceneSetupDone)
             {
+                SyncInjectedEndOfBattleButtons(isInScene: false);
                 if (IsTacViewActive)
                 {
                     ForceResetOnSceneExit();
@@ -173,6 +176,7 @@ namespace Regiments.BlackBoxTacView
             }
 
             HandleHotkeys();
+            SyncInjectedEndOfBattleButtons(isInScene: true);
 
             if (!IsTacViewActive)
                 return;
@@ -280,12 +284,28 @@ namespace Regiments.BlackBoxTacView
 
         public void EnterTacView(bool startNewsreel)
         {
-            if (!GameQueries.isInScene || !GameQueries.isSceneSetupDone)
-                return;
-
             BattleRecorderService recorder = BattleRecorderService.Instance;
-            if (recorder == null)
-                return;
+            eEnterTacViewDecision decision = BlackBoxLifecycleGuards.EvaluateEnterTacViewRequest(
+                isInScene: GameQueries.isInScene,
+                isSceneSetupDone: GameQueries.isInScene && GameQueries.isSceneSetupDone,
+                hasRecorder: recorder != null,
+                isTacViewActive: IsTacViewActive,
+                isNewsreelActive: IsNewsreelActive,
+                startNewsreel: startNewsreel);
+
+            switch (decision)
+            {
+                case eEnterTacViewDecision.IgnoreNotReady:
+                case eEnterTacViewDecision.AlreadyActiveNoOp:
+                    return;
+
+                case eEnterTacViewDecision.AlreadyActiveStartNewsreel:
+                    StartNewsreelInsideActiveTacView();
+                    return;
+
+                case eEnterTacViewDecision.EnterFresh:
+                    break;
+            }
 
             // Ensure at least one chunk is flushed on disk when opening TacView so .rbb persistence is immediate
             if (recorder.FlushedChunkCount == 0)
@@ -337,6 +357,7 @@ namespace Regiments.BlackBoxTacView
             IsTacViewActive = true;
             IsNewsreelActive = false;
             _hasNewsreelCamPose = false;
+            SyncInjectedEndOfBattleButtons(isInScene: GameQueries.isInScene);
 
             RefreshCurrentFrameSnapshot();
             Update3DWorldMarkersAndBallisticLines();
@@ -364,6 +385,7 @@ namespace Regiments.BlackBoxTacView
             HideAllPooled3DLines();
             RestorePreTacViewCameraState();
             RestoreVanillaOverlays();
+            SyncInjectedEndOfBattleButtons(isInScene: GameQueries.isInScene);
 
             if (!IsEndOfSessionInScene() && !_wasPausedBeforeTacView && (object)PauseManager.active != null && PauseManager.active.isPaused)
             {
@@ -1178,7 +1200,15 @@ namespace Regiments.BlackBoxTacView
             if ((object)postBattleInfo == null)
                 return;
 
-            TryInjectUguiInspectButton(postBattleInfo.transform, ref _injectedPostBattleButtonGo);
+            FadeGroup pbFg = null;
+            try
+            {
+                if ((object)FadeGroupMarkerManager.active != null)
+                    pbFg = FadeGroupMarkerManager.GetFadeGroup(eCanvasMarkers.PostBattleStats);
+            }
+            catch { }
+
+            TryInjectUguiInspectButton(postBattleInfo.transform, pbFg, ref _injectedPostBattleButtonGo, ref _injectedPostBattleFadeGroup);
         }
 
         public void OnPostPhaseMenuShown(PostPhaseMenu postPhaseMenu)
@@ -1186,20 +1216,38 @@ namespace Regiments.BlackBoxTacView
             if ((object)postPhaseMenu == null)
                 return;
 
-            TryInjectUguiInspectButton(postPhaseMenu.transform, ref _injectedPostPhaseButtonGo);
+            FadeGroup ppFg = null;
+            try
+            {
+                FieldInfo fi = typeof(PostPhaseMenu).GetField("fcg", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                ppFg = fi?.GetValue(postPhaseMenu) as FadeGroup;
+            }
+            catch { }
+
+            TryInjectUguiInspectButton(postPhaseMenu.transform, ppFg, ref _injectedPostPhaseButtonGo, ref _injectedPostPhaseFadeGroup);
         }
 
-        private void TryInjectUguiInspectButton(Transform root, ref GameObject slot)
+        private void TryInjectUguiInspectButton(Transform root, FadeGroup explicitFadeGroup, ref GameObject slot, ref FadeGroup slotFadeGroup)
         {
             try
             {
                 if (slot != null || (object)root == null)
                     return;
 
-                Canvas canvas = root.GetComponentInParent<Canvas>();
-                Transform hostParent = canvas != null ? canvas.transform : root;
+                FadeGroup fg = (object)explicitFadeGroup != null
+                    ? explicitFadeGroup
+                    : (root.GetComponentInChildren<FadeGroup>(includeInactive: true) ?? root.GetComponentInParent<FadeGroup>());
+                Transform hostParent = (object)fg != null ? fg.transform : root;
 
-                Button templateBtn = hostParent.GetComponentInChildren<Button>(includeInactive: true);
+                Button templateBtn = root.GetComponentInChildren<Button>(includeInactive: true);
+                if ((object)templateBtn == null && (object)hostParent != (object)root)
+                {
+                    templateBtn = hostParent.GetComponentInChildren<Button>(includeInactive: true);
+                }
+                if ((object)templateBtn == null && (object)root.parent != null)
+                {
+                    templateBtn = root.parent.GetComponentInChildren<Button>(includeInactive: true);
+                }
                 if ((object)templateBtn == null)
                     return;
 
@@ -1255,13 +1303,52 @@ namespace Regiments.BlackBoxTacView
                     btn.onClick.AddListener(() => EnterTacView(startNewsreel: false));
                 }
 
-                clone.SetActive(true);
+                slotFadeGroup = fg;
+                bool showNow = BlackBoxLifecycleGuards.ShouldShowInjectedEndOfBattleButton(
+                    isInScene: GameQueries.isInScene,
+                    isEndOfSession: IsEndOfSessionInScene(),
+                    isTacViewActive: IsTacViewActive,
+                    isHudHidden: IsHudHiddenByPlayer(),
+                    isParentPanelVisible: (object)fg == null || fg.isVisible);
+                clone.SetActive(showNow);
                 slot = clone;
-                BlackBoxPlugin.Log?.LogInfo($"[{BlackBoxPlugin.PluginName}] Injected [INSPECT 3D TACVIEW (F7)] button onto end-of-battle results overlay.");
+                BlackBoxPlugin.Log?.LogInfo($"[{BlackBoxPlugin.PluginName}] Injected [INSPECT 3D TACVIEW (F7)] button inside end-of-battle FadeGroup.");
             }
             catch (Exception ex)
             {
                 BlackBoxPlugin.DebugLog($"uGUI button injection fallback to OnGUI banner: {ex.Message}");
+            }
+        }
+
+        private void SyncInjectedEndOfBattleButtons(bool isInScene)
+        {
+            bool isEndOfSession = isInScene && IsEndOfSessionInScene();
+            bool hudHidden = isInScene && IsHudHiddenByPlayer();
+
+            if ((object)_injectedPostBattleButtonGo != null)
+            {
+                bool parentVisible = (object)_injectedPostBattleFadeGroup == null || _injectedPostBattleFadeGroup.isVisible;
+                bool shouldShow = BlackBoxLifecycleGuards.ShouldShowInjectedEndOfBattleButton(
+                    isInScene: isInScene,
+                    isEndOfSession: isEndOfSession,
+                    isTacViewActive: IsTacViewActive,
+                    isHudHidden: hudHidden,
+                    isParentPanelVisible: parentVisible);
+                if (_injectedPostBattleButtonGo.activeSelf != shouldShow)
+                    _injectedPostBattleButtonGo.SetActive(shouldShow);
+            }
+
+            if ((object)_injectedPostPhaseButtonGo != null)
+            {
+                bool parentVisible = (object)_injectedPostPhaseFadeGroup == null || _injectedPostPhaseFadeGroup.isVisible;
+                bool shouldShow = BlackBoxLifecycleGuards.ShouldShowInjectedEndOfBattleButton(
+                    isInScene: isInScene,
+                    isEndOfSession: isEndOfSession,
+                    isTacViewActive: IsTacViewActive,
+                    isHudHidden: hudHidden,
+                    isParentPanelVisible: parentVisible);
+                if (_injectedPostPhaseButtonGo.activeSelf != shouldShow)
+                    _injectedPostPhaseButtonGo.SetActive(shouldShow);
             }
         }
 

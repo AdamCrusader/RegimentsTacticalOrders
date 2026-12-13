@@ -1266,4 +1266,104 @@ namespace Regiments.BlackBoxTacView
             return result;
         }
     }
+
+    internal enum eRecorderUpdateAction : byte
+    {
+        CloseLeftScene = 0,
+        HoldEndedOrUnloading = 1,
+        StartNewSession = 2,
+        HoldPausedOrTacView = 3,
+        SampleActiveBattle = 4
+    }
+
+    internal enum eEnterTacViewDecision : byte
+    {
+        IgnoreNotReady = 0,
+        AlreadyActiveNoOp = 1,
+        AlreadyActiveStartNewsreel = 2,
+        EnterFresh = 3
+    }
+
+    /// <summary>
+    /// Pure System.* session-lifecycle, re-entrancy, and end-of-battle UI visibility guards shared by
+    /// <c>BattleRecorderService</c>, <c>TacViewScrubberUI</c>, and headless <c>RegimentsModSuite.Tests</c>.
+    /// </summary>
+    internal static class BlackBoxLifecycleGuards
+    {
+        /// <summary>
+        /// Evaluates <c>BattleRecorderService.Update()</c> transitions.
+        /// Checks <paramref name="isEndOfSession"/> and <paramref name="isMapUnloading"/> BEFORE
+        /// <c>!isSessionRecording</c> so Operations phase-end (<c>GameController.UnloadSession</c> ->
+        /// <c>PostPhaseMenu.Show</c> while <c>isInScene</c> remains true) never clears <c>_flushedChunks</c>
+        /// or opens a spurious 0.0s .rbb file.
+        /// </summary>
+        public static eRecorderUpdateAction EvaluateRecorderUpdateLifecycle(
+            bool isInScene,
+            bool isSceneSetupDone,
+            bool isEndOfSession,
+            bool isMapUnloading,
+            bool isSessionRecording,
+            bool isPaused,
+            bool isTacViewActive)
+        {
+            if (!isInScene || !isSceneSetupDone)
+                return eRecorderUpdateAction.CloseLeftScene;
+
+            if (isEndOfSession || isMapUnloading)
+                return eRecorderUpdateAction.HoldEndedOrUnloading;
+
+            if (!isSessionRecording)
+                return eRecorderUpdateAction.StartNewSession;
+
+            if (isPaused || isTacViewActive)
+                return eRecorderUpdateAction.HoldPausedOrTacView;
+
+            return eRecorderUpdateAction.SampleActiveBattle;
+        }
+
+        /// <summary>
+        /// Guards <c>TacViewScrubberUI.EnterTacView(bool)</c> against re-entrancy when TacView is already open
+        /// so clicking an end-of-battle button or re-triggering entry never clobbers <c>_savedCamera</c> or
+        /// <c>_hidPostBattleFadeGroup</c> / <c>_hidPostPhaseFadeGroup</c>.
+        /// </summary>
+        public static eEnterTacViewDecision EvaluateEnterTacViewRequest(
+            bool isInScene,
+            bool isSceneSetupDone,
+            bool hasRecorder,
+            bool isTacViewActive,
+            bool isNewsreelActive,
+            bool startNewsreel)
+        {
+            if (isTacViewActive)
+            {
+                return (startNewsreel && !isNewsreelActive)
+                    ? eEnterTacViewDecision.AlreadyActiveStartNewsreel
+                    : eEnterTacViewDecision.AlreadyActiveNoOp;
+            }
+
+            if (!isInScene || !isSceneSetupDone || !hasRecorder)
+                return eEnterTacViewDecision.IgnoreNotReady;
+
+            return eEnterTacViewDecision.EnterFresh;
+        }
+
+        /// <summary>
+        /// Determines whether an injected uGUI <c>[INSPECT 3D TACVIEW (F7)]</c> button should be active.
+        /// Hides whenever TacView is open, HUD is hidden via <c>I</c> key, battle has not ended, or the
+        /// owning <c>PostBattleStats</c> / <c>PostPhaseMenu</c> <c>FadeGroup</c> is hidden.
+        /// </summary>
+        public static bool ShouldShowInjectedEndOfBattleButton(
+            bool isInScene,
+            bool isEndOfSession,
+            bool isTacViewActive,
+            bool isHudHidden,
+            bool isParentPanelVisible)
+        {
+            return isInScene
+                && isEndOfSession
+                && !isTacViewActive
+                && !isHudHidden
+                && isParentPanelVisible;
+        }
+    }
 }

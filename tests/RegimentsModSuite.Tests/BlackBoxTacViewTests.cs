@@ -459,6 +459,148 @@ namespace RegimentsModSuite.Tests
             AssertEx.True(tightTotal <= 15.001f, $"Tight budget total ({tightTotal:0.###}s) must stay <= 15s.");
         }
 
+        /// <summary>
+        /// Assertion 5 (Fix Round 1 — Finding 1):
+        /// In Campaign / Procedural Operations (skipPostBattleScreen == true), GameController.EndSession sets
+        /// isEndOfSession = true and calls GameController.UnloadSession(), which closes recording (isSessionRecording = false)
+        /// and shows PostPhaseMenu while keeping the 3D scene loaded (isInScene == true, isSceneSetupDone == true).
+        /// Verifies EvaluateRecorderUpdateLifecycle holds ended/unloading state and NEVER calls StartNewSession
+        /// while isEndOfSession or isMapUnloading is true.
+        /// </summary>
+        public static void RecorderUpdateLifecycle_PostPhaseMenuAfterUnloadSession_HoldsChunksAndNeverRestarts()
+        {
+            // Active battle, recording already closed by UnloadSession on PostPhaseMenu (isEndOfSession == true)
+            eRecorderUpdateAction postPhaseAction = BlackBoxLifecycleGuards.EvaluateRecorderUpdateLifecycle(
+                isInScene: true,
+                isSceneSetupDone: true,
+                isEndOfSession: true,
+                isMapUnloading: false,
+                isSessionRecording: false,
+                isPaused: true,
+                isTacViewActive: false);
+            AssertEx.Equal(
+                eRecorderUpdateAction.HoldEndedOrUnloading,
+                postPhaseAction,
+                "PostPhaseMenu after UnloadSession (isEndOfSession=true, isSessionRecording=false) must hold chunks and never restart session.");
+
+            // Map unloading transition with isSessionRecording == false must also hold and never restart
+            eRecorderUpdateAction unloadingAction = BlackBoxLifecycleGuards.EvaluateRecorderUpdateLifecycle(
+                isInScene: true,
+                isSceneSetupDone: true,
+                isEndOfSession: false,
+                isMapUnloading: true,
+                isSessionRecording: false,
+                isPaused: false,
+                isTacViewActive: false);
+            AssertEx.Equal(
+                eRecorderUpdateAction.HoldEndedOrUnloading,
+                unloadingAction,
+                "Active map unloading must never start a spurious 0.0s recording session.");
+
+            // Genuine new battle scene (isInScene=true, isSceneSetupDone=true, !isEndOfSession, !isMapUnloading, !isSessionRecording)
+            eRecorderUpdateAction freshBattleAction = BlackBoxLifecycleGuards.EvaluateRecorderUpdateLifecycle(
+                isInScene: true,
+                isSceneSetupDone: true,
+                isEndOfSession: false,
+                isMapUnloading: false,
+                isSessionRecording: false,
+                isPaused: true,
+                isTacViewActive: false);
+            AssertEx.Equal(
+                eRecorderUpdateAction.StartNewSession,
+                freshBattleAction,
+                "Fresh loaded battle scene with isEndOfSession=false and isMapUnloading=false must start recording.");
+        }
+
+        /// <summary>
+        /// Assertion 6 (Fix Round 1 — Finding 2):
+        /// Verifies EnterTacView blocks re-entrant calls while IsTacViewActive is true (preventing _savedCamera
+        /// and _hidPostBattleFadeGroup / _hidPostPhaseFadeGroup clobbering), allows transitioning to Newsreel
+        /// when requested inside active TacView, and hides injected end-of-battle uGUI buttons whenever
+        /// IsTacViewActive, IsHudHiddenByPlayer ('I' key), !isEndOfSession, or !isParentPanelVisible.
+        /// </summary>
+        public static void TacViewReentrancyAndInjectedButtonVisibility_BlocksDoubleEnterAndSyncsWithFadeGroupAndHudHide()
+        {
+            AssertEx.Equal(
+                eEnterTacViewDecision.EnterFresh,
+                BlackBoxLifecycleGuards.EvaluateEnterTacViewRequest(
+                    isInScene: true,
+                    isSceneSetupDone: true,
+                    hasRecorder: true,
+                    isTacViewActive: false,
+                    isNewsreelActive: false,
+                    startNewsreel: false));
+
+            AssertEx.Equal(
+                eEnterTacViewDecision.AlreadyActiveNoOp,
+                BlackBoxLifecycleGuards.EvaluateEnterTacViewRequest(
+                    isInScene: true,
+                    isSceneSetupDone: true,
+                    hasRecorder: true,
+                    isTacViewActive: true,
+                    isNewsreelActive: false,
+                    startNewsreel: false),
+                "Re-clicking [INSPECT 3D TACVIEW (F7)] while IsTacViewActive==true must be a strict no-op.");
+
+            AssertEx.Equal(
+                eEnterTacViewDecision.AlreadyActiveStartNewsreel,
+                BlackBoxLifecycleGuards.EvaluateEnterTacViewRequest(
+                    isInScene: true,
+                    isSceneSetupDone: true,
+                    hasRecorder: true,
+                    isTacViewActive: true,
+                    isNewsreelActive: false,
+                    startNewsreel: true),
+                "Requesting startNewsreel while TacView scrubber is open should start newsreel without re-entering TacView.");
+
+            AssertEx.Equal(
+                eEnterTacViewDecision.AlreadyActiveNoOp,
+                BlackBoxLifecycleGuards.EvaluateEnterTacViewRequest(
+                    isInScene: true,
+                    isSceneSetupDone: true,
+                    hasRecorder: true,
+                    isTacViewActive: true,
+                    isNewsreelActive: true,
+                    startNewsreel: true));
+
+            // Injected uGUI button visibility truth table
+            AssertEx.True(
+                BlackBoxLifecycleGuards.ShouldShowInjectedEndOfBattleButton(
+                    isInScene: true,
+                    isEndOfSession: true,
+                    isTacViewActive: false,
+                    isHudHidden: false,
+                    isParentPanelVisible: true),
+                "Button must show on visible end-of-battle results panel when TacView is closed and HUD is visible.");
+
+            AssertEx.False(
+                BlackBoxLifecycleGuards.ShouldShowInjectedEndOfBattleButton(
+                    isInScene: true,
+                    isEndOfSession: true,
+                    isTacViewActive: true,
+                    isHudHidden: false,
+                    isParentPanelVisible: true),
+                "Button must hide while IsTacViewActive is true.");
+
+            AssertEx.False(
+                BlackBoxLifecycleGuards.ShouldShowInjectedEndOfBattleButton(
+                    isInScene: true,
+                    isEndOfSession: true,
+                    isTacViewActive: false,
+                    isHudHidden: true,
+                    isParentPanelVisible: true),
+                "Button must hide when player toggles HUD off via 'I' key (eGUIToggleModes.None).");
+
+            AssertEx.False(
+                BlackBoxLifecycleGuards.ShouldShowInjectedEndOfBattleButton(
+                    isInScene: true,
+                    isEndOfSession: true,
+                    isTacViewActive: false,
+                    isHudHidden: false,
+                    isParentPanelVisible: false),
+                "Button must hide when PostPhaseMenu.Hide() or PostBattleStats FadeGroup is hidden.");
+        }
+
         private static RbbKeyframeChunk BuildSyntheticChunk(int chunkIndex, int platoonCount)
         {
             const int tickCount = 50;

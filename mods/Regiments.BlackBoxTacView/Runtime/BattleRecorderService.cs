@@ -112,34 +112,53 @@ namespace Regiments.BlackBoxTacView
 
         private void Update()
         {
-            if (!GameQueries.isInScene || !GameQueries.isSceneSetupDone)
-            {
-                if (_isSessionRecording)
-                {
-                    FlushAndCloseActiveSession("LeftBattleScene");
-                }
-                return;
-            }
+            bool isInScene = GameQueries.isInScene;
+            bool isSceneSetupDone = isInScene && GameQueries.isSceneSetupDone;
+            bool isEndOfSession = (object)GameController.active != null && GameController.active.isEndOfSession;
+            bool isMapUnloading = (object)MapLoadingController.active != null && MapLoadingController.active.isUnloading;
+            bool isPaused = (object)PauseManager.active != null && PauseManager.active.isPaused;
 
-            if (!_isSessionRecording)
-            {
-                StartNewBattleSession();
-            }
+            eRecorderUpdateAction action = BlackBoxLifecycleGuards.EvaluateRecorderUpdateLifecycle(
+                isInScene: isInScene,
+                isSceneSetupDone: isSceneSetupDone,
+                isEndOfSession: isEndOfSession,
+                isMapUnloading: isMapUnloading,
+                isSessionRecording: _isSessionRecording,
+                isPaused: isPaused,
+                isTacViewActive: TacViewScrubberUI.IsTacViewActive);
 
-            bool isEndOfSession = GameController.active != null && GameController.active.isEndOfSession;
-            if (isEndOfSession)
+            switch (action)
             {
-                if (!_hasFinishedBattleFlush)
-                {
-                    _hasFinishedBattleFlush = true;
-                    FlushCurrentChunkToDisk(allowPartial: true);
-                }
-                return;
-            }
+                case eRecorderUpdateAction.CloseLeftScene:
+                    if (_isSessionRecording || _activeFileStream != null)
+                    {
+                        FlushAndCloseActiveSession("LeftBattleScene");
+                    }
+                    return;
 
-            bool isPaused = PauseManager.active != null && PauseManager.active.isPaused;
-            if (isPaused || TacViewScrubberUI.IsTacViewActive)
-                return;
+                case eRecorderUpdateAction.HoldEndedOrUnloading:
+                    if (_isSessionRecording && !_hasFinishedBattleFlush)
+                    {
+                        _hasFinishedBattleFlush = true;
+                        FlushCurrentChunkToDisk(allowPartial: true);
+                    }
+                    if (_isSessionRecording || _activeFileStream != null)
+                    {
+                        // Close file handle cleanly while preserving _flushedChunks in RAM for PostBattleStats / PostPhaseMenu TacView
+                        FlushAndCloseActiveSession(isMapUnloading ? "MapUnloading" : "EndOfSession");
+                    }
+                    return;
+
+                case eRecorderUpdateAction.StartNewSession:
+                    StartNewBattleSession();
+                    return;
+
+                case eRecorderUpdateAction.HoldPausedOrTacView:
+                    return;
+
+                case eRecorderUpdateAction.SampleActiveBattle:
+                    break;
+            }
 
             // Advance 10 Hz sampling clock during active unpaused battle simulation
             float dt = Time.deltaTime;
