@@ -7,7 +7,8 @@
     <AssemblyName>RegimentsTacticalOrders</AssemblyName>
     <RootNamespace>RegimentsTacticalOrders</RootNamespace>
     <LangVersion>latest</LangVersion>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Deterministic>false</Deterministic>
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
     <DebugType>none</DebugType>
     <DeployToGame Condition="'$(DeployToGame)' == ''">true</DeployToGame>
     <DefaultItemExcludes>$(DefaultItemExcludes);installer\**;tests\**;decompiled\**;.worktrees\**;.superpowers\**;vendor\**;Release\**</DefaultItemExcludes>

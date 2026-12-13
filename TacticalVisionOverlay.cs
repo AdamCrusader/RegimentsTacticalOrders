@@ -2035,7 +2035,20 @@ namespace RegimentsTacticalOrders
             }
         }
 
-        private unsafe void BinUnitsIntoMacroBlocksOffThread(eTacticalOverlayMode mode)
+        private readonly float[] _binDistScratch = new float[MaxUnitsPerSide];
+        private readonly float[] _extractSubVal = new float[16];
+        private readonly float[] _extractSubDist = new float[16];
+        private readonly float[] _clipPx = new float[4];
+        private readonly float[] _clipPz = new float[4];
+        private readonly float[] _clipPs = new float[4];
+        private readonly float[] _clipPd = new float[4];
+        private readonly float[] _clipVx = new float[3];
+        private readonly float[] _clipVz = new float[3];
+        private readonly float[] _clipVs = new float[3];
+        private readonly float[] _clipVd = new float[3];
+        private readonly bool[] _clipVin = new bool[3];
+
+        private void BinUnitsIntoMacroBlocksOffThread(eTacticalOverlayMode mode)
         {
             bool evalFriendly = mode == eTacticalOverlayMode.FriendlyBlindSpots || mode == eTacticalOverlayMode.Combined;
             bool evalEnemy = mode == eTacticalOverlayMode.EnemyKillZones || mode == eTacticalOverlayMode.Combined;
@@ -2043,7 +2056,7 @@ namespace RegimentsTacticalOrders
             int fRes = _fieldRes;
             int cellsPerBlock = fRes / MacroGrid;
             const float nearFadeCutoff = 1220f;
-            float* distScratch = stackalloc float[MaxUnitsPerSide];
+            float[] distScratch = _binDistScratch;
 
             int dirtyEvalCount = 0;
 
@@ -2615,7 +2628,7 @@ namespace RegimentsTacticalOrders
             }
         }
 
-        private unsafe void ExtractLayerOffThread(
+        private void ExtractLayerOffThread(
             float[] field,
             float threshold,
             eContourLayer layer,
@@ -2645,8 +2658,8 @@ namespace RegimentsTacticalOrders
 
             const int SubDiv = 3;
             const int SubSide = SubDiv + 1;
-            float* subVal = stackalloc float[SubSide * SubSide];
-            float* subDist = stackalloc float[SubSide * SubSide];
+            float[] subVal = _extractSubVal;
+            float[] subDist = _extractSubDist;
 
             for (int cz = 0; cz < fRes - 1; cz++)
             {
@@ -2796,7 +2809,7 @@ namespace RegimentsTacticalOrders
             }
         }
 
-        private unsafe void ClipMicroTriangle(
+        private void ClipMicroTriangle(
             float x0, float z0, float s0, float d0,
             float x1, float z1, float s1, float d1,
             float x2, float z2, float s2, float d2,
@@ -2839,20 +2852,20 @@ namespace RegimentsTacticalOrders
                 return;
             }
 
-            float* px = stackalloc float[4];
-            float* pz = stackalloc float[4];
-            float* ps = stackalloc float[4];
-            float* pd = stackalloc float[4];
+            float[] px = _clipPx;
+            float[] pz = _clipPz;
+            float[] ps = _clipPs;
+            float[] pd = _clipPd;
             int pCount = 0;
 
             float exitX = 0f, exitZ = 0f, exitD = 0f;
             float enterX = 0f, enterZ = 0f, enterD = 0f;
 
-            float* vx = stackalloc float[3] { x0, x1, x2 };
-            float* vz = stackalloc float[3] { z0, z1, z2 };
-            float* vs = stackalloc float[3] { s0, s1, s2 };
-            float* vd = stackalloc float[3] { d0, d1, d2 };
-            bool* vin = stackalloc bool[3] { in0, in1, in2 };
+            float[] vx = _clipVx; vx[0] = x0; vx[1] = x1; vx[2] = x2;
+            float[] vz = _clipVz; vz[0] = z0; vz[1] = z1; vz[2] = z2;
+            float[] vs = _clipVs; vs[0] = s0; vs[1] = s1; vs[2] = s2;
+            float[] vd = _clipVd; vd[0] = d0; vd[1] = d1; vd[2] = d2;
+            bool[] vin = _clipVin; vin[0] = in0; vin[1] = in1; vin[2] = in2;
 
             for (int e = 0; e < 3; e++)
             {
