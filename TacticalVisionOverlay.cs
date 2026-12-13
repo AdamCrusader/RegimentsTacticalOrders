@@ -259,9 +259,12 @@ namespace RegimentsTacticalOrders
         {
             public int instanceId;
             public Vector3 eyePos;
+            public float darkVisRange;
+            public float litVisRange;
+            public float darkReachSq;
+            public float litReachSq;
             public float maxVisRange;
             public float maxVisRangeSq;
-            public float nightPenalty;
             public float minX, maxX, minZ, maxZ;
         }
 
@@ -480,7 +483,22 @@ namespace RegimentsTacticalOrders
         private int _lastSmokeCount = -1;
         private float _lastSmokeRefreshTime;
         private bool _lastIsNight;
+        private float _lastFogFactor01 = -1f;
+        private int _lastFlareCount = -1;
+        private int _lastEnvEpoch = -1;
         private bool _lastSelectedOnly;
+
+        private bool _captureIsNight;
+        private float _captureFogFactor01;
+        private int _captureEnvEpoch;
+        private readonly ActiveFlareSnapshot[] _captureFlares = new ActiveFlareSnapshot[NightIllumDirector.MaxTrackedFlares];
+        private int _captureFlareCount;
+
+        private bool _bgIsNight;
+        private float _bgFogFactor01;
+        private readonly ActiveFlareSnapshot[] _bgFlares = new ActiveFlareSnapshot[NightIllumDirector.MaxTrackedFlares];
+        private int _bgFlareCount;
+        private readonly ActiveFlareSnapshot[] _lastCommittedFlares = new ActiveFlareSnapshot[NightIllumDirector.MaxTrackedFlares];
 
         private eOverlayVisualStyle _lastGeomStyle;
         private float _lastGeomHatchSpacing;
@@ -964,6 +982,14 @@ namespace RegimentsTacticalOrders
             {
                 CaptureUnitSnapshots();
                 RecordSnapshotIntoPrevBounds(computeDirtyBoxes: false);
+                CommitGlobalStateCache(
+                    VisibilityManager.active != null ? VisibilityManager.active.obscurCount : 0,
+                    _captureIsNight,
+                    _captureFogFactor01,
+                    _captureFlareCount,
+                    _captureEnvEpoch,
+                    Plugin.OverlaySelectedPlatoonsOnly != null && Plugin.OverlaySelectedPlatoonsOnly.Value,
+                    _captureHeloThreatMode);
                 StartAsyncBackgroundRebuild(fullRebuild: true, skipLosEval: false);
                 SetRenderersVisible(true);
             }
@@ -1243,7 +1269,10 @@ namespace RegimentsTacticalOrders
                     RecordSnapshotIntoPrevBounds(computeDirtyBoxes: false);
                     CommitGlobalStateCache(
                         VisibilityManager.active != null ? VisibilityManager.active.obscurCount : 0,
-                        GameQueries.isNight,
+                        _captureIsNight,
+                        _captureFogFactor01,
+                        _captureFlareCount,
+                        _captureEnvEpoch,
                         Plugin.OverlaySelectedPlatoonsOnly != null && Plugin.OverlaySelectedPlatoonsOnly.Value,
                         _captureHeloThreatMode);
                     StartAsyncBackgroundRebuild(fullRebuild: true, skipLosEval: false);
@@ -1251,12 +1280,13 @@ namespace RegimentsTacticalOrders
                 }
             }
 
-            // Also immediately notice Helicopter selection changes (within 0.12s!) so AA envelopes feel instant!
+            // Also immediately notice Helicopter selection changes or Flare/Night transitions (within 0.08s!)
             bool curHeloContext = DetectHelicopterSelectionContext();
             bool heloContextSwitched = curHeloContext != _lastHeloThreatMode;
+            bool flareOrNightSwitched = NightIllumDirector.EnvironmentEpoch != _lastEnvEpoch;
 
             float overrideVal = Plugin.OverlayUpdateInterval != null ? Plugin.OverlayUpdateInterval.Value : 0f;
-            float minInterval = heloContextSwitched
+            float minInterval = (heloContextSwitched || flareOrNightSwitched)
                 ? 0.08f
                 : ((overrideVal >= 0.10f) ? Mathf.Clamp(overrideVal, 0.15f, 2.0f) : _presetDefaultInterval);
 
@@ -1447,6 +1477,12 @@ namespace RegimentsTacticalOrders
             if (!skipLosEval)
             {
                 _bgHeloThreatMode = _captureHeloThreatMode;
+                _bgIsNight = _captureIsNight;
+                _bgFogFactor01 = _captureFogFactor01;
+                _bgFlareCount = _captureFlareCount;
+                if (_bgFlareCount > 0)
+                    Array.Copy(_captureFlares, 0, _bgFlares, 0, _bgFlareCount);
+
                 _bgFriendlyCount = _captureFriendlyCount;
                 if (_bgFriendlyCount > 0)
                     Array.Copy(_captureFriendlies, 0, _bgFriendlies, 0, _bgFriendlyCount);
@@ -1696,26 +1732,46 @@ namespace RegimentsTacticalOrders
             return false;
         }
 
+        private bool HasCapturedFlaresChanged()
+        {
+            if (_captureFlareCount != _lastFlareCount)
+                return true;
+
+            for (int i = 0; i < _captureFlareCount; i++)
+            {
+                if (Float2.DistanceSq(_captureFlares[i].Center, _lastCommittedFlares[i].Center) > 16f
+                    || Mathf.Abs(_captureFlares[i].RadiusSq - _lastCommittedFlares[i].RadiusSq) > 100f)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         private bool CheckAndCaptureIfDirty(out bool fullRebuild)
         {
             CaptureUnitSnapshots();
 
             int smokeCount = VisibilityManager.active != null ? VisibilityManager.active.obscurCount : 0;
-            bool isNight = GameQueries.isNight;
+            bool isNight = _captureIsNight;
             bool selectedOnly = Plugin.OverlaySelectedPlatoonsOnly != null && Plugin.OverlaySelectedPlatoonsOnly.Value;
+            bool isSimUnpaused = Time.timeScale > 0.0001f;
 
             bool globalSettingChanged = _forceFullRebuildNext
                 || _captureHeloThreatMode != _lastHeloThreatMode
                 || isNight != _lastIsNight
+                || Mathf.Abs(_captureFogFactor01 - _lastFogFactor01) > 0.035f
+                || _captureEnvEpoch != _lastEnvEpoch
+                || HasCapturedFlaresChanged()
                 || selectedOnly != _lastSelectedOnly
                 || smokeCount != _lastSmokeCount
-                || (smokeCount > 0 && Time.unscaledTime - _lastSmokeRefreshTime >= 1.0f);
+                || (isSimUnpaused && smokeCount > 0 && Time.unscaledTime - _lastSmokeRefreshTime >= 1.0f);
 
             if (globalSettingChanged)
             {
                 fullRebuild = true;
                 RecordSnapshotIntoPrevBounds(computeDirtyBoxes: false);
-                CommitGlobalStateCache(smokeCount, isNight, selectedOnly, _captureHeloThreatMode);
+                CommitGlobalStateCache(smokeCount, isNight, _captureFogFactor01, _captureFlareCount, _captureEnvEpoch, selectedOnly, _captureHeloThreatMode);
                 return true;
             }
 
@@ -1727,16 +1783,28 @@ namespace RegimentsTacticalOrders
             }
 
             fullRebuild = _captureDirtyBoxCount >= MaxDirtyBoxes;
-            CommitGlobalStateCache(smokeCount, isNight, selectedOnly, _captureHeloThreatMode);
+            CommitGlobalStateCache(smokeCount, isNight, _captureFogFactor01, _captureFlareCount, _captureEnvEpoch, selectedOnly, _captureHeloThreatMode);
             return true;
         }
 
-        private void CommitGlobalStateCache(int smokeCount, bool isNight, bool selectedOnly, bool heloThreatMode)
+        private void CommitGlobalStateCache(
+            int smokeCount,
+            bool isNight,
+            float fogFactor01,
+            int flareCount,
+            int envEpoch,
+            bool selectedOnly,
+            bool heloThreatMode)
         {
             _forceFullRebuildNext = false;
             _lastSmokeCount = smokeCount;
             _lastSmokeRefreshTime = Time.unscaledTime;
             _lastIsNight = isNight;
+            _lastFogFactor01 = fogFactor01;
+            _lastFlareCount = flareCount;
+            _lastEnvEpoch = envEpoch;
+            if (flareCount > 0)
+                Array.Copy(_captureFlares, 0, _lastCommittedFlares, 0, flareCount);
             _lastSelectedOnly = selectedOnly;
             _lastHeloThreatMode = heloThreatMode;
         }
@@ -1905,11 +1973,18 @@ namespace RegimentsTacticalOrders
             _captureEnemyCount = 0;
             _captureHeloThreatMode = DetectHelicopterSelectionContext();
 
+            NightIllumDirector.SampleMainThreadEnvironment(out _captureIsNight, out _captureFogFactor01, out _captureEnvEpoch);
+            _captureFlareCount = _captureIsNight
+                ? NightIllumDirector.CaptureActiveFlaresMainThread(_captureFlares)
+                : 0;
+
             var player = GameQueries.activePlayer;
             if (player == null)
                 return;
 
-            bool isNight = GameQueries.isNight;
+            bool isNight = _captureIsNight;
+            float fog01 = _captureFogFactor01;
+            bool hasActiveFlares = isNight && _captureFlareCount > 0;
             float cellPad = Mathf.Max(42f, Mathf.Max(_playBounds.size.x, _playBounds.size.z) / _fieldRes * 1.45f);
 
             List<PlatoonCore> friendlies = (Plugin.OverlaySelectedPlatoonsOnly != null && Plugin.OverlaySelectedPlatoonsOnly.Value && player.selection.Count > 0)
@@ -1924,30 +1999,41 @@ namespace RegimentsTacticalOrders
                     if (p == null || !p.isNotNull || p.isRetreating || p.vision == null || p.vision.platoonSensor == null)
                         continue;
 
-                    float maxVis = Mathf.Clamp(p.vision.platoonSensor.GetMaxVisionRange(), 50f, VisionConsts.MaxVisionLimit);
+                    float baseVis = Mathf.Clamp(p.vision.platoonSensor.GetMaxVisionRange(), 50f, VisionConsts.MaxVisionLimit);
                     float sensorH = p.parameters.isHelicopter ? GLOBALS.TREETOP_FLY_LEVEL : 6f;
                     Vector3 eye = p.GetPosition().PositiveY() + Vector3.up * sensorH;
 
-                    float nightMod = 0f;
-                    if (isNight && p.parameters.unitParameters != null)
-                    {
-                        switch (p.parameters.unitParameters.nightVision)
-                        {
-                            case eNightVision.None: nightMod = 400f; break;
-                            case eNightVision.Basic: nightMod = 200f; break;
-                            case eNightVision.Advanced: nightMod = 120f; break;
-                            case eNightVision.Thermal: nightMod = 50f; break;
-                        }
-                    }
+                    int nvTier = (p.parameters != null && p.parameters.unitParameters != null)
+                        ? (int)p.parameters.unitParameters.nightVision
+                        : NightIllumMath.TierNone;
 
-                    float reach = maxVis + cellPad;
+                    float darkVis = Mathf.Clamp(
+                        NightIllumMath.ComputeEffectiveSightRange(baseVis, nvTier, isNight, fog01, targetIsIlluminated: false),
+                        VisionConsts.GuaranteedVision,
+                        VisionConsts.MaxVisionLimit);
+
+                    float litVis = hasActiveFlares
+                        ? Mathf.Clamp(
+                            NightIllumMath.ComputeEffectiveSightRange(baseVis, nvTier, isNight, fog01, targetIsIlluminated: true),
+                            VisionConsts.GuaranteedVision,
+                            VisionConsts.MaxVisionLimit)
+                        : darkVis;
+
+                    float maxActiveVis = Mathf.Max(darkVis, litVis);
+                    float darkReach = darkVis + cellPad;
+                    float litReach = litVis + cellPad;
+                    float reach = maxActiveVis + cellPad;
+
                     _captureFriendlies[_captureFriendlyCount++] = new FriendlyObserver
                     {
                         instanceId = p.instanceID,
                         eyePos = eye,
-                        maxVisRange = maxVis,
+                        darkVisRange = darkVis,
+                        litVisRange = litVis,
+                        darkReachSq = darkReach * darkReach,
+                        litReachSq = litReach * litReach,
+                        maxVisRange = maxActiveVis,
                         maxVisRangeSq = reach * reach,
-                        nightPenalty = nightMod,
                         minX = eye.x - reach, maxX = eye.x + reach,
                         minZ = eye.z - reach, maxZ = eye.z + reach
                     };
@@ -2258,6 +2344,9 @@ namespace RegimentsTacticalOrders
                         else
                         {
                             bool cellIsCover = _fieldCoverTypes[idx] != 0;
+                            bool cellIlluminated = _bgIsNight
+                                && _bgFlareCount > 0
+                                && NightIllumMath.IsPointIlluminated(new Float2(targetEye.x, targetEye.z), _bgFlares, _bgFlareCount);
                             float bestOpenVis = 0f;
                             float bestCoverClear = 0f;
                             float maxCoverAmbush = 0f;
@@ -2280,16 +2369,18 @@ namespace RegimentsTacticalOrders
                                     break;
                                 }
 
-                                if (distSq > obs.maxVisRangeSq)
+                                float activeReachSq = cellIlluminated ? obs.litReachSq : obs.darkReachSq;
+                                if (distSq > activeReachSq)
                                     continue;
 
+                                float activeVisRange = cellIlluminated ? obs.litVisRange : obs.darkVisRange;
                                 LOSCastNativeData cast = default;
-                                cast = LOSMapCasterJobs.Cast(cast, obs.eyePos, targetEye, 2f, obs.maxVisRange + cellScale, mapData, bounds, obscurData, smokeCount, stopAtHeightBlock: true, ignoreHeightDiff: false);
+                                cast = LOSMapCasterJobs.Cast(cast, obs.eyePos, targetEye, 2f, activeVisRange + cellScale, mapData, bounds, obscurData, smokeCount, stopAtHeightBlock: true, ignoreHeightDiff: false);
                                 if (cast.hasHardBlock)
                                     continue;
 
                                 float dist = Mathf.Sqrt(distSq);
-                                float effVis = LOSCastUtils.GetModifiedVisRange(cast.visReduction, cast.hasHedge, obs.maxVisRange) - obs.nightPenalty;
+                                float effVis = LOSCastUtils.GetModifiedVisRange(cast.visReduction, cast.hasHedge, activeVisRange);
 
                                 float openScore = Mathf.Clamp01(0.5f + (effVis - 55f - dist) * invCellScale);
                                 if (openScore > bestOpenVis)

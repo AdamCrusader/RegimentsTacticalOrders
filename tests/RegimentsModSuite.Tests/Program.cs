@@ -62,6 +62,8 @@ namespace RegimentsModSuite.Tests
                 ("ConvoyDrillSolverTests.ShouldTriggerUnderFireScatter_IgnoresPassiveEnemySpotting_TriggersOnlyOnActualFireOrDamage", ConvoyDrillSolverTests.ShouldTriggerUnderFireScatter_IgnoresPassiveEnemySpotting_TriggersOnlyOnActualFireOrDamage),
                 ("ConvoyDrillSolverTests.ComputeLateralScatterSlots_AlternatesLeftRightPerpendicularToThreatBearing", ConvoyDrillSolverTests.ComputeLateralScatterSlots_AlternatesLeftRightPerpendicularToThreatBearing),
                 ("ConvoyDrillSolverTests.BreadcrumbAppendAndSpeedPacing_Records25mStepsAndPreventsAccordionBunching", ConvoyDrillSolverTests.BreadcrumbAppendAndSpeedPacing_Records25mStepsAndPreventsAccordionBunching),
+                ("NightIllumMathTests.ComputeEffectiveSightRange_NightAndFlarePools_AttenuatesNonThermalAndRestoresWhenBacklit", NightIllumMathTests.ComputeEffectiveSightRange_NightAndFlarePools_AttenuatesNonThermalAndRestoresWhenBacklit),
+                ("NightIllumMathTests.TrySnapBacklightFlareAim_Offsets200mBehindEnemyAndProtectsFriendlyNonThermalScouts", NightIllumMathTests.TrySnapBacklightFlareAim_Offsets200mBehindEnemyAndProtectsFriendlyNonThermalScouts),
             };
 
             int passed = 0;

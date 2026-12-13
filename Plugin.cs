@@ -92,6 +92,7 @@ namespace RegimentsTacticalOrders
         public static ConfigEntry<KeyCode> ConvoyDrillHotkey { get; private set; }
         public static ConfigEntry<bool> EnableConvoySpacing { get; private set; }
         public static ConfigEntry<KeyCode> BacklightSnapHotkey { get; private set; }
+        public static ConfigEntry<bool> BacklightSnapEnabled { get; private set; }
         public static ConfigEntry<float> AaAmbushEngageFraction { get; private set; }
 
         public static ConfigEntry<bool> DebugLogging { get; private set; }
@@ -443,7 +444,13 @@ namespace RegimentsTacticalOrders
                 "Hotkeys",
                 "ReverseSlopeBacklightSnapKey",
                 KeyCode.M,
-                "Hotkey (M) to plot Reverse-Slope Silhouette / Hull-Down Backlight Snap.");
+                "Hotkey (M) to toggle Backlight Flare Aim-Snap while placing Illumination Tactical Aids.");
+
+            BacklightSnapEnabled = Config.Bind(
+                "SmartOrders",
+                "EnableBacklightFlareAimSnap",
+                true,
+                "Enable Backlight Flare Aim-Snap (default ON; press M to toggle or hold Alt) to offset Illumination Tactical Aids ~200m behind spotted enemies while protecting non-thermal friendly stealth.");
 
             AaAmbushEngageFraction = Config.Bind(
                 "SmartOrders",
@@ -459,6 +466,7 @@ namespace RegimentsTacticalOrders
 
             TacticalEventBus.EnsureInitialized();
             _ = ConvoySpacingManager.EnsureInstance();
+            _ = NightIllumDirector.EnsureInstance();
 
             _harmony = new Harmony(PluginGuid);
             _harmony.PatchAll();
