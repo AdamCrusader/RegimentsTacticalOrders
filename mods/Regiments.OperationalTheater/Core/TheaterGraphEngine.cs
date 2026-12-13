@@ -171,6 +171,28 @@ namespace Regiments.OperationalTheater
                 return MaxSupplyMultiplier;
             return raw;
         }
+
+        /// <summary>
+        /// One-shot initial supply point scaling helper: ignores non-positive (&lt;= 0f) initialization
+        /// resets so the modifier is only consumed on the first real positive starting SP assignment.
+        /// </summary>
+        public static bool TryScaleInitialSupplyValue(
+            float rawValue,
+            float supplyMultiplier,
+            bool alreadyApplied,
+            out float scaledValue)
+        {
+            scaledValue = rawValue;
+            if (alreadyApplied || rawValue <= 0f || float.IsNaN(rawValue) || float.IsInfinity(rawValue))
+                return false;
+
+            float mult = ClampSupply(supplyMultiplier);
+            if (Math.Abs(mult - 1.0f) > 0.001f)
+            {
+                scaledValue = Math.Max(0f, rawValue * mult);
+            }
+            return true;
+        }
     }
 
     /// <summary>

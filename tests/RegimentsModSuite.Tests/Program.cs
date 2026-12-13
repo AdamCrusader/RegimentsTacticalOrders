@@ -95,6 +95,7 @@ namespace RegimentsModSuite.Tests
                 ("OperationalTheaterTests.LoadOrCreate_NewRngSeedInOverwrittenSlot_CreatesFreshCampaignAndPreservesJsonRoundTrip", OperationalTheaterTests.LoadOrCreate_NewRngSeedInOverwrittenSlot_CreatesFreshCampaignAndPreservesJsonRoundTrip),
                 ("OperationalTheaterTests.CoreFiles_RemainPureSystemCSharp_WithZeroUnityOrThirdPartyDependencies", OperationalTheaterTests.CoreFiles_RemainPureSystemCSharp_WithZeroUnityOrThirdPartyDependencies),
                 ("OperationalTheaterTests.RuntimeFiles_NeverBypassUnityObjectLifetime_AndTabIsScopedToProcOpMenus", OperationalTheaterTests.RuntimeFiles_NeverBypassUnityObjectLifetime_AndTabIsScopedToProcOpMenus),
+                ("OperationalTheaterTests.FixRound1_ZeroSpGuard_InitPrefix_AndEarlyExitDoesNotAwardCitations", OperationalTheaterTests.FixRound1_ZeroSpGuard_InitPrefix_AndEarlyExitDoesNotAwardCitations),
             };
 
             int passed = 0;

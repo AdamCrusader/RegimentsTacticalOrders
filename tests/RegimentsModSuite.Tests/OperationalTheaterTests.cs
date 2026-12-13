@@ -336,6 +336,57 @@ namespace RegimentsModSuite.Tests
             AssertEx.True(uiText.Contains("IsInProcOpBattle"), "TheaterMapMenuUI.cs must block Tab/UI during 3D ProcOp battles.");
         }
 
+        /// <summary>
+        /// Fix Round 1 regression test:
+        /// 1. A 0f SetSPs initialization reset must NOT consume the one-shot supply modifier; the subsequent
+        ///    positive starting SP call must be scaled and then locked against double application.
+        /// 2. Patch_ProcOpGameMode_Init must arm battle state in a Prefix before Init executes.
+        /// 3. CompleteProcOpBattle must exit early on non-ProperFinish without mutating sector or commander citations.
+        /// </summary>
+        public static void FixRound1_ZeroSpGuard_InitPrefix_AndEarlyExitDoesNotAwardCitations()
+        {
+            // 1. Direct behavior test of TryScaleInitialSupplyValue
+            bool applied = false;
+
+            // Initial 0f reset must NOT consume the one-shot flag
+            bool zeroConsumed = SingleBattleModifier.TryScaleInitialSupplyValue(0f, 1.15f, applied, out float afterZero);
+            AssertEx.False(zeroConsumed, "0f initialization call must not consume one-shot supply modifier.");
+            AssertEx.Near(0f, afterZero, 1e-5f);
+
+            // Real positive starting SP (1400f) MUST scale by 1.15x -> 1610f and consume the one-shot flag
+            bool firstPositiveConsumed = SingleBattleModifier.TryScaleInitialSupplyValue(1400f, 1.15f, applied, out float afterFirst);
+            AssertEx.True(firstPositiveConsumed, "First positive starting SP call must apply the modifier.");
+            AssertEx.Near(1610f, afterFirst, 1e-3f);
+            applied = true;
+
+            // Subsequent SetSPs call must NOT double-scale
+            bool secondConsumed = SingleBattleModifier.TryScaleInitialSupplyValue(1610f, 1.15f, applied, out float afterSecond);
+            AssertEx.False(secondConsumed, "One-shot guard must prevent double-scaling.");
+            AssertEx.Near(1610f, afterSecond, 1e-3f);
+
+            // Out-of-bounds multiplier must still clamp to [0.80f, 1.20f]
+            bool clampedConsumed = SingleBattleModifier.TryScaleInitialSupplyValue(1000f, 2.50f, false, out float afterClamped);
+            AssertEx.True(clampedConsumed);
+            AssertEx.Near(1200f, afterClamped, 1e-3f, "Supply multiplier must remain clamped at 1.20x.");
+
+            // 2 & 3. Structural verification on TheaterBattleBridge.cs
+            string repoRoot = FindRepoRoot();
+            string bridgePath = Path.Combine(repoRoot, "mods", "Regiments.OperationalTheater", "Runtime", "TheaterBattleBridge.cs");
+            string bridgeText = File.ReadAllText(bridgePath);
+
+            int initPatchIdx = bridgeText.IndexOf("class Patch_ProcOpGameMode_Init", StringComparison.Ordinal);
+            AssertEx.True(initPatchIdx > 0, "Patch_ProcOpGameMode_Init must exist.");
+            string initPatchSlice = bridgeText.Substring(initPatchIdx, Math.Min(260, bridgeText.Length - initPatchIdx));
+            AssertEx.True(initPatchSlice.Contains("void Prefix("), "Patch_ProcOpGameMode_Init must arm battle state in Prefix.");
+
+            AssertEx.True(
+                bridgeText.Contains("if (endType != eSessionEndType.ProperFinish)"),
+                "CompleteProcOpBattle must guard against non-ProperFinish early exits.");
+            AssertEx.True(
+                bridgeText.Contains("if (value <= 0f)"),
+                "TryApplyBalancedSupplyModifier must guard value <= 0f before setting _supplyModifierApplied.");
+        }
+
         private static string FindRepoRoot()
         {
             string dir = AppContext.BaseDirectory;

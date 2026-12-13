@@ -154,11 +154,18 @@ namespace Regiments.OperationalTheater
             if (cmdr == null || cmdr.side != _playerSide)
                 return;
 
-            float mult = SingleBattleModifier.ClampSupply(ActiveModifier.SupplyMultiplier);
-            if (Mathf.Abs(mult - 1.0f) > 0.001f && value > 0f)
+            // Do not consume the one-shot modifier on a 0f initialization reset before real starting SP is set.
+            if (value <= 0f)
+                return;
+
+            float original = value;
+            if (!SingleBattleModifier.TryScaleInitialSupplyValue(original, ActiveModifier.SupplyMultiplier, _supplyModifierApplied, out float scaled))
+                return;
+
+            if (Mathf.Abs(scaled - original) > 0.001f)
             {
-                float original = value;
-                value = Mathf.Max(0f, value * mult);
+                value = scaled;
+                float mult = SingleBattleModifier.ClampSupply(ActiveModifier.SupplyMultiplier);
                 TheaterPlugin.Log?.LogInfo(
                     $"[{TheaterPlugin.PluginName}] Applied 1-card battle modifier '{ActiveModifier.Title}' " +
                     $"({mult:0.00}x): initial SP {original:0.#} -> {value:0.#}");
@@ -196,6 +203,15 @@ namespace Regiments.OperationalTheater
                 if (!IsInProcOpBattle || CurrentCampaign == null)
                     return;
 
+                // Aborted or restarted battles must never mutate sector ownership or award BattlesSurvived/kills.
+                if (endType != eSessionEndType.ProperFinish)
+                {
+                    TheaterPlugin.DebugLog(
+                        $"ProcOp battle ended early ({endType}); discarding provisional tallies without mutating theater state.");
+                    EndProcOpBattleSession();
+                    return;
+                }
+
                 TheaterCampaignState state = CurrentCampaign;
                 int sectorId = state.ActiveSectorId;
                 if (sectorId < 0 || sectorId >= state.Sectors.Count)
@@ -209,8 +225,8 @@ namespace Regiments.OperationalTheater
                     mode.GetOutcome(out winningSide, out gameResult);
                 }
 
-                bool playerWon = endType == eSessionEndType.ProperFinish && winningSide == _playerSide && gameResult != eGameResult.Draw;
-                bool enemyWon = endType == eSessionEndType.ProperFinish && winningSide != _playerSide && winningSide != eSides.White && gameResult != eGameResult.Draw;
+                bool playerWon = winningSide == _playerSide && gameResult != eGameResult.Draw;
+                bool enemyWon = winningSide != _playerSide && winningSide != eSides.White && gameResult != eGameResult.Draw;
 
                 if (playerWon)
                 {
@@ -241,7 +257,7 @@ namespace Regiments.OperationalTheater
                 }
 
                 // Ensure at least one Task Force HQ citation exists when a proper phase finishes cleanly.
-                if (endType == eSessionEndType.ProperFinish && _battleTallies.Count == 0)
+                if (_battleTallies.Count == 0)
                 {
                     string hqNation = string.Equals(state.PlayerCoalition, "WP", StringComparison.OrdinalIgnoreCase) ? "USSR" : "US";
                     TheaterGraphEngine.RecordPlatoonCitation(
@@ -426,7 +442,7 @@ namespace Regiments.OperationalTheater
     [HarmonyPatch(typeof(ProcOpGameMode), nameof(ProcOpGameMode.Init))]
     internal static class Patch_ProcOpGameMode_Init
     {
-        private static void Postfix(ProcOpGameModeSetup gmSetup)
+        private static void Prefix(ProcOpGameModeSetup gmSetup)
         {
             TheaterBattleBridge.BeginProcOpBattle(gmSetup);
         }
