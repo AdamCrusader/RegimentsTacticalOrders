@@ -654,7 +654,7 @@ namespace RegimentsTacticalOrders.Installer.Tests
             string testAsmVersion = ModInstallerService.ResolveAssemblyModVersion(typeof(Program).Assembly);
             Assert.Equal(ModInstallerService.BundledModVersion, resolved);
             Assert.Equal(testAsmVersion, resolved);
-            Assert.Equal("2.5.2", resolved);
+            Assert.Equal("3.0.0", resolved);
         }
 
         private static void Test_InstallerForm_LabelsDisableMnemonicsSoAmpersandsRenderCleanly()

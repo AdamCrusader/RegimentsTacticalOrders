@@ -2,13 +2,15 @@
 Tier-2 Live Real-Input Playtest Session Controller for Regiments Tactical Orders.
 
 Verifies a strictly CLEAN playable mod build (zero temporary test/diagnostic/showcase
-harnesses), deploys to local Steam/GOG Regiments, tracks per-step BepInEx/LogOutput.log
-deltas, permanently archives computer-use screenshots outside its 50-frame ring buffer,
-and writes build/playtest/<session_id>/summary.json on teardown.
+harnesses), deploys to local Steam/GOG Regiments, optionally isolates specific suite
+plugin DLLs via --plugins (staging unselected suite DLLs into build/plugin_staging/),
+tracks per-step BepInEx/LogOutput.log deltas, permanently archives computer-use
+screenshots outside its 50-frame ring buffer, and writes build/playtest/<session_id>/summary.json
+on teardown.
 
 Usage:
     python tools/playtest_session.py lint
-    python tools/playtest_session.py prepare [--no-launch] [--skip-build]
+    python tools/playtest_session.py prepare [--no-launch] [--skip-build] [--plugins RegimentsTacticalOrders.dll]
     python tools/playtest_session.py checkpoint --label settings_panel --image <path>
     python tools/playtest_session.py teardown [--keep-running]
 """
@@ -20,16 +22,24 @@ import json
 import os
 import shutil
 import subprocess
-import sys
 import time
 from pathlib import Path
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PLAYTEST_ROOT = REPO_ROOT / "build" / "playtest"
+PLUGIN_STAGING_DIR = REPO_ROOT / "build" / "plugin_staging"
 ACTIVE_SESSION_FILE = PLAYTEST_ROOT / "active_session.json"
 
-# Temporary Tier-1 test/diagnostic/capture files that MUST NEVER exist in a Tier-2 playtest build.
+KNOWN_SUITE_PLUGINS: tuple[str, ...] = (
+    "RegimentsTacticalOrders.dll",
+    "Regiments.BlackBoxTacView.dll",
+    "Regiments.RedStormRadioNet.dll",
+    "Regiments.XODoctrineAI.dll",
+    "Regiments.OperationalTheater.dll",
+)
+
+# Temporary Tier-1 test/diagnostic/capture files that MUST NEVER exist in a playable build.
 FORBIDDEN_HARNESS_RELPATHS: tuple[str, ...] = (
     "Core/AutomatedInGameVerificationHarness.cs",
     "Core/LivePerfAndUiDiagnosticProbe.cs",
@@ -87,6 +97,99 @@ def assert_clean_playable_mod() -> None:
         )
 
 
+def parse_plugins_arg(plugins_csv: str | None) -> list[str] | None:
+    """Normalize optional comma-separated DLL names (e.g. 'RegimentsTacticalOrders.dll')."""
+    if plugins_csv is None:
+        return None
+    canonical_by_lower = {name.lower(): name for name in KNOWN_SUITE_PLUGINS}
+    selected: list[str] = []
+    seen_lower: set[str] = set()
+    for raw in plugins_csv.split(","):
+        token = raw.strip()
+        if not token:
+            continue
+        if not token.lower().endswith(".dll"):
+            token = f"{token}.dll"
+        canonical = canonical_by_lower.get(token.lower(), token)
+        key = canonical.lower()
+        if key not in seen_lower:
+            seen_lower.add(key)
+            selected.append(canonical)
+    if not selected:
+        raise ValueError("--plugins was provided but contained no valid DLL names.")
+    return selected
+
+
+def stage_unselected_suite_plugins(
+    game_dir: Path,
+    selected_plugins: list[str],
+    staging_dir: Path = PLUGIN_STAGING_DIR,
+) -> list[dict[str, str]]:
+    """
+    Move any unselected known suite DLLs out of <GameDir>/BepInEx/plugins/ into build/plugin_staging/
+    and restore any previously staged DLL that IS in selected_plugins if currently absent from plugins/.
+    """
+    plugins_dir = game_dir / "BepInEx" / "plugins"
+    plugins_dir.mkdir(parents=True, exist_ok=True)
+    staging_dir.mkdir(parents=True, exist_ok=True)
+
+    selected_lower = {p.lower() for p in selected_plugins}
+
+    # If a selected plugin was left in staging and is missing from plugins/, put it back first.
+    for sel in selected_plugins:
+        target_in_game = plugins_dir / sel
+        staged_candidate = staging_dir / sel
+        if not target_in_game.is_file() and staged_candidate.is_file():
+            shutil.move(str(staged_candidate), str(target_in_game))
+
+    staged_records: list[dict[str, str]] = []
+    for suite_dll in KNOWN_SUITE_PLUGINS:
+        if suite_dll.lower() in selected_lower:
+            continue
+        src = plugins_dir / suite_dll
+        if src.is_file():
+            dst = staging_dir / suite_dll
+            if dst.exists():
+                dst.unlink()
+            shutil.move(str(src), str(dst))
+            staged_records.append(
+                {
+                    "dll": suite_dll,
+                    "original_path": str(src),
+                    "staged_path": str(dst),
+                }
+            )
+    return staged_records
+
+
+def restore_staged_suite_plugins(staged_records: list[dict[str, str]]) -> list[str]:
+    """Restore staged suite DLLs back into <GameDir>/BepInEx/plugins/ with brief lock-release retry."""
+    restored: list[str] = []
+    for rec in staged_records:
+        staged_path = Path(rec["staged_path"])
+        original_path = Path(rec["original_path"])
+        if not staged_path.is_file():
+            continue
+        original_path.parent.mkdir(parents=True, exist_ok=True)
+        last_err: Exception | None = None
+        for _ in range(15):
+            try:
+                if original_path.exists():
+                    original_path.unlink()
+                shutil.move(str(staged_path), str(original_path))
+                restored.append(rec.get("dll", original_path.name))
+                last_err = None
+                break
+            except OSError as exc:
+                last_err = exc
+                time.sleep(0.25)
+        if last_err is not None:
+            raise RuntimeError(
+                f"Failed to restore staged plugin {staged_path} -> {original_path}: {last_err}"
+            )
+    return restored
+
+
 def _git_short_sha() -> str:
     try:
         out = subprocess.check_output(
@@ -138,13 +241,18 @@ def parse_bepinex_log_delta(delta: str) -> tuple[list[str], list[str], list[str]
             errors.append(s)
         elif "[warning" in low:
             warnings.append(s)
-        if "regiments tactical orders" in low or "[boundingoverwatch]" in low or "[tacticaltime]" in low:
+        if (
+            "regiments tactical orders" in low
+            or "self-check" in low
+            or "[boundingoverwatch]" in low
+            or "[tacticaltime]" in low
+        ):
             mod_lines.append(s)
     return mod_lines, warnings, errors
 
 
 def run_tier0_lint() -> dict[str, Any]:
-    """Run clean zero-cheat guard, Release build (no deploy), and 16/16 installer unit tests."""
+    """Run clean zero-cheat guard, Release build (no deploy), ModSuite tests, and Installer unit tests."""
     assert_clean_playable_mod()
 
     build = _run_cmd(
@@ -153,16 +261,39 @@ def run_tier0_lint() -> dict[str, Any]:
     if build.returncode != 0:
         raise RuntimeError(f"dotnet build failed:\n{build.stdout}\n{build.stderr}")
 
-    test_exe = REPO_ROOT / "tests" / "RegimentsTacticalOrders.Installer.Tests" / "bin" / "Release" / "net472" / "RegimentsTacticalOrders.Installer.Tests.exe"
-    tests = _run_cmd([str(test_exe)])
-    if tests.returncode != 0:
-        raise RuntimeError(f"Installer unit tests failed:\n{tests.stdout}\n{tests.stderr}")
+    suite_test_exe = (
+        REPO_ROOT / "tests" / "RegimentsModSuite.Tests" / "bin" / "Release" / "net472" / "RegimentsModSuite.Tests.exe"
+    )
+    suite_tests = _run_cmd([str(suite_test_exe)])
+    if suite_tests.returncode != 0:
+        raise RuntimeError(f"RegimentsModSuite unit tests failed:\n{suite_tests.stdout}\n{suite_tests.stderr}")
 
-    summary_line = next((l.strip() for l in tests.stdout.splitlines() if l.strip().startswith("Summary:")), "ok")
+    installer_test_exe = (
+        REPO_ROOT
+        / "tests"
+        / "RegimentsTacticalOrders.Installer.Tests"
+        / "bin"
+        / "Release"
+        / "net472"
+        / "RegimentsTacticalOrders.Installer.Tests.exe"
+    )
+    installer_tests = _run_cmd([str(installer_test_exe)])
+    if installer_tests.returncode != 0:
+        raise RuntimeError(f"Installer unit tests failed:\n{installer_tests.stdout}\n{installer_tests.stderr}")
+
+    suite_summary = next(
+        (l.strip() for l in suite_tests.stdout.splitlines() if l.strip().startswith("Summary:")),
+        "ok",
+    )
+    installer_summary = next(
+        (l.strip() for l in installer_tests.stdout.splitlines() if l.strip().startswith("Summary:")),
+        "ok",
+    )
     return {
         "zero_cheat_guard": "clean",
         "build": "ok",
-        "installer_tests": summary_line,
+        "mod_suite_tests": suite_summary,
+        "installer_tests": installer_summary,
         "git_sha": _git_short_sha(),
     }
 
@@ -171,9 +302,11 @@ def prepare_session(
     skip_build: bool = False,
     no_launch: bool = False,
     game_dir_override: str | None = None,
+    plugins: str | None = None,
 ) -> dict[str, Any]:
-    """Verify clean mod, build & deploy DLL into Regiments, and initialize playtest session state."""
+    """Verify clean mod, build & deploy DLL into Regiments, stage unselected suite plugins if --plugins set, and init session."""
     assert_clean_playable_mod()
+    selected_plugins = parse_plugins_arg(plugins)
     game_dir = find_game_dir(game_dir_override)
 
     if not skip_build:
@@ -182,6 +315,10 @@ def prepare_session(
         )
         if build.returncode != 0:
             raise RuntimeError(f"dotnet build/deploy failed:\n{build.stdout}\n{build.stderr}")
+
+    staged_plugins: list[dict[str, str]] = []
+    if selected_plugins is not None:
+        staged_plugins = stage_unselected_suite_plugins(game_dir, selected_plugins)
 
     log_path = game_dir / "BepInEx" / "LogOutput.log"
     session_id = _dt.datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -211,6 +348,8 @@ def prepare_session(
         "log_path": str(log_path),
         "log_offset": 0,  # Start at 0 so first checkpoint captures fresh boot lines after Regiments starts
         "pid": pid,
+        "selected_plugins": selected_plugins,
+        "staged_plugins": staged_plugins,
         "checkpoints": [],
     }
     PLAYTEST_ROOT.mkdir(parents=True, exist_ok=True)
@@ -273,7 +412,9 @@ def _terminate_regiments(pid: int | None) -> bool:
             time.sleep(1.0)
             return True
         res2 = subprocess.run(["taskkill", *target, "/T", "/F"], capture_output=True, text=True, timeout=10)
-        return res2.returncode == 0
+        if res2.returncode == 0:
+            time.sleep(1.0)
+            return True
     return False
 
 
@@ -290,6 +431,7 @@ def teardown_session(kill_process: bool = True) -> dict[str, Any]:
     all_mod_lines, all_warnings, all_errors = parse_bepinex_log_delta(full_log)
 
     terminated = _terminate_regiments(state.get("pid")) if kill_process else False
+    restored_plugins = restore_staged_suite_plugins(state.get("staged_plugins", []))
 
     summary: dict[str, Any] = {
         "session_id": state["session_id"],
@@ -298,6 +440,8 @@ def teardown_session(kill_process: bool = True) -> dict[str, Any]:
         "ended_at": _dt.datetime.now().isoformat(timespec="seconds"),
         "git_sha": state.get("git_sha"),
         "process_terminated": terminated,
+        "selected_plugins": state.get("selected_plugins"),
+        "restored_plugins": restored_plugins,
         "checkpoint_count": len(state.get("checkpoints", [])),
         "checkpoints": state.get("checkpoints", []),
         "total_mod_log_lines": len(all_mod_lines),
@@ -318,19 +462,24 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Tier-2 Live Real-Input Regiments Playtest Session Controller.")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
-    sub.add_parser("lint", help="Run zero-cheat guard, Release build, and 16/16 installer unit tests.")
+    sub.add_parser("lint", help="Run zero-cheat guard, Release build, ModSuite tests, and Installer unit tests.")
 
     p_prep = sub.add_parser("prepare", help="Deploy clean mod, verify zero test harnesses, and init playtest session.")
     p_prep.add_argument("--skip-build", action="store_true")
     p_prep.add_argument("--no-launch", action="store_true")
     p_prep.add_argument("--game-dir", default=None)
+    p_prep.add_argument(
+        "--plugins",
+        default=None,
+        help="Optional comma-separated suite DLLs to keep active (stages unselected suite DLLs into build/plugin_staging/).",
+    )
 
     p_cp = sub.add_parser("checkpoint", help="Record BepInEx log delta and archive a computer-use screenshot.")
     p_cp.add_argument("--label", required=True)
     p_cp.add_argument("--image", default=None)
     p_cp.add_argument("--note", default=None)
 
-    p_td = sub.add_parser("teardown", help="Capture final BepInEx logs, optionally close Regiments.exe, and write summary.json.")
+    p_td = sub.add_parser("teardown", help="Capture final BepInEx logs, optionally close Regiments.exe, restore staged plugins, and write summary.json.")
     p_td.add_argument("--keep-running", action="store_true")
 
     args = parser.parse_args()
@@ -339,7 +488,17 @@ def main() -> None:
         print(json.dumps(run_tier0_lint(), indent=2))
         return
     if args.cmd == "prepare":
-        print(json.dumps(prepare_session(skip_build=args.skip_build, no_launch=args.no_launch, game_dir_override=args.game_dir), indent=2))
+        print(
+            json.dumps(
+                prepare_session(
+                    skip_build=args.skip_build,
+                    no_launch=args.no_launch,
+                    game_dir_override=args.game_dir,
+                    plugins=args.plugins,
+                ),
+                indent=2,
+            )
+        )
         return
     if args.cmd == "checkpoint":
         print(json.dumps(record_checkpoint(label=args.label, image_path=args.image, note=args.note), indent=2))
