@@ -1,8 +1,8 @@
-# Regiments Tactical Orders & NATO Vision Overlay (`v2.5.1`)
+# Regiments Tactical Orders — NATO Vision, Maneuver & Combined-Arms Suite (`v2.5.2`)
 
-A lightweight, zero-bloat tactical QoL, 3D Cold War situational-awareness, combined-arms synchronization, and platoon maneuver-automation mod for **Regiments** (Steam & GOG).
+A lightweight, zero-bloat Cold War tactical QoL, 3D NATO situational-awareness, combined-arms synchronization, and platoon maneuver-automation mod for **Regiments** (Steam & GOG) — featuring a native **`4×2` Tactical Orders HUD Deck**, live **in-game & native `Settings -> Controls` rebindable keybinds**, and strict Fog-of-War fairness.
 
-![Combined NATO Vision & Threat Map, Crisis Alert Pills & Tactical Orders HUD](docs/images/01_combined_nato_map.jpg)
+![Combined NATO Tactical Map, Enemy Kill-Zones, Sight-Frontier & 4x2 Tactical Orders Deck](docs/images/01_combined_nato_map.jpg)
 
 ---
 
@@ -11,8 +11,8 @@ A lightweight, zero-bloat tactical QoL, 3D Cold War situational-awareness, combi
 Pick whichever way you prefer—**BepInEx 5.4.23.6 (x64) is already bundled inside both downloads**, and your campaign/operational save files are never modified:
 
 ### Option A — 1-Click Windows Installer & Uninstaller *(Easiest)*
-1. Download **`RegimentsTacticalOrders_v2.5.1_Setup.exe`** from the [**Releases page**](https://github.com/AdamCrusader/RegimentsTacticalOrders/releases/latest).
-2. Run `RegimentsTacticalOrders_v2.5.1_Setup.exe`.
+1. Download **`RegimentsTacticalOrders_v2.5.2_Setup.exe`** from the [**Releases page**](https://github.com/AdamCrusader/RegimentsTacticalOrders/releases/latest).
+2. Run `RegimentsTacticalOrders_v2.5.2_Setup.exe`.
    - *Note:* Because this is a free open-source community tool without a paid Microsoft EV certificate, Windows SmartScreen may show *"Windows protected your PC"*. Click **More info -> Run anyway** *(or use **Option B**'s plain `.zip` below if you prefer never running `.exe` installers)*.
 3. Setup automatically finds your **Steam** or **GOG** `Regiments` folder across all drives. Click **Install Mod**.
 4. Launch **Regiments** normally! *(Run `Setup.exe` again anytime to **Update** or **Uninstall** in one click.)*
@@ -20,11 +20,11 @@ Pick whichever way you prefer—**BepInEx 5.4.23.6 (x64) is already bundled insi
 ![1-Click Offline Windows Setup & Uninstaller](docs/images/06_setup_installer.png)
 
 ### Option B — Single Drop-In `.zip` *(No `.exe` / Manual / Steam Deck)*
-1. Download **`RegimentsTacticalOrders_v2.5.1_AllInOne.zip`** from the [**Releases page**](https://github.com/AdamCrusader/RegimentsTacticalOrders/releases/latest).
+1. Download **`RegimentsTacticalOrders_v2.5.2_AllInOne.zip`** from the [**Releases page**](https://github.com/AdamCrusader/RegimentsTacticalOrders/releases/latest).
 2. Open your `Regiments` installation folder (where `Regiments.exe` sits):
    - **Steam:** Right-click *Regiments* in your Library -> **Manage -> Browse local files**.
    - **GOG Galaxy:** Right-click *Regiments* -> **Manage installation -> Show folder**.
-3. Extract **all files** from `RegimentsTacticalOrders_v2.5.1_AllInOne.zip` directly into that `Regiments` folder (so `winhttp.dll` and `BepInEx\` sit right next to `Regiments.exe`).
+3. Extract **all files** from `RegimentsTacticalOrders_v2.5.2_AllInOne.zip` directly into that `Regiments` folder (so `winhttp.dll` and `BepInEx\` sit right next to `Regiments.exe`).
 4. Launch **Regiments**!
    - **Steam Deck / Linux (Proton) users:** Add this one line under *Regiments -> Properties -> General -> Launch Options*:
      ```text
@@ -32,41 +32,47 @@ Pick whichever way you prefer—**BepInEx 5.4.23.6 (x64) is already bundled insi
      ```
 
 ### Already Using BepInEx?
-Download **`RegimentsTacticalOrders_v2.5.1_PluginOnly.zip`** and extract `BepInEx/plugins/RegimentsTacticalOrders.dll` into your `Regiments` directory.
+Download **`RegimentsTacticalOrders_v2.5.2_PluginOnly.zip`** and extract `BepInEx/plugins/RegimentsTacticalOrders.dll` into your `Regiments` directory.
 
 ---
 
 ## Screenshots
 
-| Single-Enemy 3D Threat Rings & Bounding Overwatch | Subtle `Lines+Ticks` (0% Fill) Combat Style |
+| Multi-Platoon Bounding Overwatch (`H`) & Recon Sight-Frontier | Time-on-Target (TOT) Assault Sync (`L`) & Crisis Alert Pills |
 |---|---|
-| ![3D Enemy Threat Rings & Bounding Overwatch](docs/images/02_combined_closeup.jpg) | ![Lines and Ticks Combat Mode](docs/images/04_friendly_blindspots.jpg) |
+| ![Bounding Overwatch & Sight-Frontier](docs/images/02_bounding_overwatch_combat.jpg) | ![TOT Assault Sync & Crisis Alerts](docs/images/03_tot_sync_and_crisis.jpg) |
 
-| Enemy Kill-Zones (`Soft Wash`), Counter-Battery CEP & `0.50x` Slow-Mo | Live `v2.5.1` Overlay & UX Settings (`Shift+U` / `F8`) |
+| Artillery `Fire & Displace: ON` (`Y`) & Dedicated `4×2` Deck | Counter-Battery Acoustic Radar (`? ARTY ORIGIN ±450m CEP`) |
 |---|---|
-| ![Enemy Kill-Zones & Counter-Battery Recon](docs/images/03_enemy_killzones.jpg) | ![In-Game Settings Panel](docs/images/05_live_options_panel.jpg) |
+| ![Artillery Fire & Displace](docs/images/04_arty_fire_displace.jpg) | ![Counter-Battery CEP Radar](docs/images/05_counter_battery_cep.jpg) |
+
+| Single-Enemy 3D Terrain-Masked Threat Rings | Enhanced LOS Tool (`C`) with Platoon Vision & Weapon Ranges |
+|---|---|
+| ![Single-Enemy 3D Threat Rings](docs/images/07_enemy_threat_rings.jpg) | ![LOS Tool Range Rings](docs/images/08_los_tool_range_rings.jpg) |
+
+| Bottom-Right Live Visuals & Overlay Settings (`F8` / `⚙`) | Live Rebindable Keybinds (In-Game + Native `Settings -> Controls`) |
+|---|---|
+| ![Bottom-Right Mod Settings Panel](docs/images/09_live_options_panel.jpg) | ![Live Modifiable Keybinds Tab](docs/images/10_live_keybinds_panel.jpg) |
 
 ---
 
-## Complete Features & Conflict-Free Controls (`v2.5.1`)
+## Complete Features & Rebindable Controls (`v2.5.2`)
 
-Every hotkey is carefully chosen so it never conflicts with vanilla *Regiments* controls (`WASD`, `Q/E/Z/X/R/F/V/B/N/M`, `C`, `Tab`, `Space`, `1-0`, `F1-F4`):
+Every tactical action has **both** a dedicated 1-click button in the **`4×2` Tactical Orders Deck** (stacked cleanly above the bottom-right Command Panel, tested across `1360×768`, `1920×1080`, `2560×1440`, and `3440×1440`) **and** a conflict-free default hotkey that can be rebound anytime in **Esc -> Settings -> Controls** or the in-game **`Keybinds (Modifiable)`** tab:
 
-| Action | Default Input | What It Does |
+| Action | Default Key & HUD Button | What It Does |
 |---|---|---|
-| **Cycle NATO Vision & Threat Map** | Tap **`U`** *(or Top Mod HUD Button)* | Cycles `Off -> Friendly Blind Spots -> Spotted Enemy Kill-Zones -> Combined NATO Map` |
-| **Momentary Map Peek** | Hold **`U`** *(while Off)* | Peeks your preferred tactical map while held and auto-hides the instant you release `U` |
-| **Live Overlay & UX Options** | **`Shift + U`** / **`F8`** / *Right-Click Overlay Button* | Opens live 1-click styles (`Subtle`, `Bold NATO`, `Lines+Ticks`, `Soft Wash`), sliders, and feature toggles |
-| **Spot & Pull Back** | **`G`** *(or Left-Click Middle Mod Button)* | Advances until an enemy is spotted, then automatically **reverses** (frontal armor forward) outside enemy range + safety buffer |
-| **Masked Move (Dead-Ground Route)** | **`J`** *(or Right-Click Middle Mod Button)* | Plots a `3–5` waypoint dead-ground / forest-masked route around spotted enemy kill-zones & sightlines (`<=1.85x` detour cap; `Alt+Click` = Attack-Move) |
-| **Shoot & Scoot ("Silent Scoot")** | **`Y`** *(or Left-Click Bottom Mod Button)* | Combat units: fires a `1.5s` opening volley, then switches to *Hold Fire* while reversing to break contact |
-| **Artillery Fire & Displace** | **`Y`** *(when pure Artillery selected)* | Toggles automatic `250–320m` counter-battery scoot after each completed salvo (defaults ON for SPGs/MLRS, OFF for towed guns; preserves `RefitZone` coverage) |
-| **Multi-Platoon Bounding Overwatch** | **`Alt + Y`** *(or Right-Click Bottom Mod Button, `2+` units)* | Splits `2+` combat platoons into Overwatch & Bounding elements that leapfrog crest-to-crest along offset firing rails (freezes swaps while suppressed/engaged) |
-| **Hull-Down Firing Crest Snap** | Hold **`Alt` + Click** *(while aiming `Y` or `G`)* | Marks and snaps destination onto the exact first hill crest / LOS keyhole along your path (with `+m` / `-m` range-advantage readout) |
-| **Time-on-Target (TOT) Assault Sync** | Press **`L`** *(or Hold `Alt` with Attack-Move near strike ring)* | Synchronizes `Attack-Move` / `Shoot & Scoot` / `Masked Move` departure to arrive at **Smoke bloom** (`T_impact + 4s`) or outside the **HE Blast Safe Line** (`T_salvoEnd + 2s`) |
-| **Resupply & Return Rotation** | **`K`** *(or Right-Click Retreat Button)* | Saves your frontline post, safely disengages to the nearest active on-map `RefitZone` (zero off-map retreat risk, tracks moving Supply Trucks), and pops a 1-click **Return Pill** when refitted |
-| **Tactical Slow-Mo & Speed Step** | **`[`** / **`]`** / **`\`** *(or HUD `-` / `+` buttons)* | Unlocks `0.50x` & `0.75x` tactical slow-motion (`\` toggles `0.50x <-> 1.00x` in one key) + optional off-screen Ambush Auto-Slow |
-| **Off-Screen Crisis Alert Pills** | **` ` `** *(Tilde)* / *Click Upper-Left Pill* | Up to 3 clickable NATO pills for off-screen ATGM/flank hits, unit loss, panic, `<15%` ammo, and refit completion (`Left-Click` jumps camera; `Right-Click` dismisses / confirms Refit Return) |
+| **Cycle NATO Vision & Threat Map** | **`U`** *(Top Row #2)* | Cycles `Off -> Friendly Blind Spots -> Spotted Enemy Kill-Zones -> Combined NATO Map`; **hold `U`** while Off for momentary peek |
+| **Mod Settings, Features & Keybinds** | **`F8`** / **`Shift+U`** *(Top Row #1 `⚙`)* | Opens the bottom-right 3-tab panel (`Visuals & Overlay`, `Tactical Features`, `Keybinds (Modifiable)`) |
+| **Spot & Pull Back** | **`G`** *(Bottom Row #1)* | Advances until an enemy is spotted, then automatically **reverses** (frontal armor forward) outside enemy range + safety buffer |
+| **Masked Move (Dead-Ground Route)** | **`J`** *(Bottom Row #2)* | Plots a `3–5` waypoint dead-ground & forest-masked route around spotted enemy kill-zones (`<=1.85x` detour cap; `Alt+Click` = Attack-Move) |
+| **Shoot & Scoot / Arty Fire & Displace** | **`Y`** *(Bottom Row #3)* | Combat units: fires a `1.5s` opening volley then silently reverses; pure Artillery: toggles automatic `250–320m` post-salvo counter-battery displacement |
+| **Bounding Overwatch (`2+` Units)** | **`H`** / **`Alt+Y`** *(Bottom Row #4)* | Splits `2+` combat platoons into Overwatch & Bounding elements that leapfrog crest-to-crest along verified 3D LOS firing rails (freezes swaps while suppressed/engaged) |
+| **Hull-Down Firing Crest Snap** | Hold **`Alt` + Click** *(while aiming `Y` or `G`)* | Marks and snaps destination onto the exact first hill crest / LOS keyhole along your path with `+m` / `-m` range-advantage readout |
+| **Resupply & Return Rotation** | **`K`** *(Top Row #3)* | Saves your frontline post, safely disengages to the nearest active on-map `RefitZone` (zero off-map retreat risk, tracks moving Supply Trucks), and pops a 1-click **Return Pill** when refitted |
+| **Time-on-Target (TOT) Assault Sync** | **`L`** *(Top Row #4, or `Alt` near strike ring)* | Synchronizes `Attack-Move` / `Shoot & Scoot` / `Masked Move` departure to arrive at **Smoke bloom** (`T_impact + 4s`) or outside the **HE Blast Safe Line** (`T_salvoEnd + 2s`) |
+| **Tactical Slow-Mo & Speed Step** | **`[`** / **`]`** / **`\`** *(or HUD `<` `>`)* | Unlocks `0.50x` & `0.75x` tactical slow-motion (`\` toggles `0.50x <-> 1.00x` in one key) + optional off-screen Ambush Auto-Slow |
+| **Off-Screen Crisis Alert Pills** | **` ` `** *(Tilde)* / *Click Upper-Left Pill* | Up to 3 clickable NATO pills for off-screen ATGM/flank hits, unit loss, panic, `<15%` ammo, and refit completion (`Left-Click` jumps camera; `Right-Click` dismisses / confirms Return) |
 | **Single-Enemy 3D Threat Inspector** | **Click Enemy** / **`Alt + Hover` Enemy** | Renders an identified enemy's 3D terrain-masked Gun (red), ATGM max/min (magenta), and AA (amber) envelopes + live range-delta matchup badge |
 | **Counter-Battery & ATGM Cones** | *Automatic (Passive Recon)* | Displays jittered Probable Artillery Origin CEP ellipses (+ minimap rings) for unspotted on-map artillery salvos and fixed-`1,600m` bearing wedges for incoming unspotted ATGMs |
 | **LOS Tool Unit Range Rings** | Hold **`C`** *(with platoon selected)* | Carries your selected platoon's actual Vision & Weapon Range circles onto your cursor (at treetop altitude for helicopters) |
@@ -87,7 +93,7 @@ Every hotkey is carefully chosen so it never conflicts with vanilla *Regiments* 
 
 ## Uninstallation
 
-- **If you used `Setup.exe` (Option A):** Run `RegimentsTacticalOrders_v2.5.1_Setup.exe` and click **Uninstall Mod**. It removes the mod cleanly (and removes BepInEx automatically if no other plugins are installed).
+- **If you used `Setup.exe` (Option A):** Run `RegimentsTacticalOrders_v2.5.2_Setup.exe` and click **Uninstall Mod**. It removes the mod cleanly (and removes BepInEx automatically if no other plugins are installed).
 - **Manual removal (Option B):** Delete `Regiments\BepInEx\plugins\RegimentsTacticalOrders.dll` (and to remove BepInEx entirely, delete `Regiments\BepInEx\`, `winhttp.dll`, `doorstop_config.ini`, and `.doorstop_version`).
 
 ---
