@@ -90,6 +90,10 @@ namespace RegimentsModSuite.Tests
                 ("XoDoctrineAiTests.SelectHeliborneRaidCorridor_SkirtsKnownPlayerAaBubblesAlongOpenFlank_AndRespectsFogOfWar", XoDoctrineAiTests.SelectHeliborneRaidCorridor_SkirtsKnownPlayerAaBubblesAlongOpenFlank_AndRespectsFogOfWar),
                 ("XoDoctrineAiTests.RuntimeFiles_NeverBypassUnityObjectLifetime_AndCoreFilesRemainPure", XoDoctrineAiTests.RuntimeFiles_NeverBypassUnityObjectLifetime_AndCoreFilesRemainPure),
                 ("XoDoctrineAiTests.FixRound1_PerEnemyApRangeEvaluation_AndPreservedFreeRoachCount", XoDoctrineAiTests.FixRound1_PerEnemyApRangeEvaluation_AndPreservedFreeRoachCount),
+                ("OperationalTheaterTests.SyncPhaseSectorWithMapDescriptor_Aligns2DSectorBiomeToLoaded3DMap", OperationalTheaterTests.SyncPhaseSectorWithMapDescriptor_Aligns2DSectorBiomeToLoaded3DMap),
+                ("OperationalTheaterTests.ResolveBalancedBattleModifier_MultipleStrategicAdvantages_CapsToSingleModifierAndClamps80To120Percent", OperationalTheaterTests.ResolveBalancedBattleModifier_MultipleStrategicAdvantages_CapsToSingleModifierAndClamps80To120Percent),
+                ("OperationalTheaterTests.LoadOrCreate_NewRngSeedInOverwrittenSlot_CreatesFreshCampaignAndPreservesJsonRoundTrip", OperationalTheaterTests.LoadOrCreate_NewRngSeedInOverwrittenSlot_CreatesFreshCampaignAndPreservesJsonRoundTrip),
+                ("OperationalTheaterTests.CoreFiles_RemainPureSystemCSharp_WithZeroUnityOrThirdPartyDependencies", OperationalTheaterTests.CoreFiles_RemainPureSystemCSharp_WithZeroUnityOrThirdPartyDependencies),
             };
 
             int passed = 0;

@@ -16,6 +16,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Regiments.RedStormRadioNet"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Regiments.XODoctrineAI", "mods\Regiments.XODoctrineAI\Regiments.XODoctrineAI.csproj", "{8B42D1E5-3A27-4C91-9B10-1F82A6D7E107}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Regiments.OperationalTheater", "mods\Regiments.OperationalTheater\Regiments.OperationalTheater.csproj", "{8B42D1E5-3A27-4C91-9B10-1F82A6D7E108}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -50,5 +52,9 @@ Global
 		{8B42D1E5-3A27-4C91-9B10-1F82A6D7E107}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{8B42D1E5-3A27-4C91-9B10-1F82A6D7E107}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{8B42D1E5-3A27-4C91-9B10-1F82A6D7E107}.Release|Any CPU.Build.0 = Release|Any CPU
+		{8B42D1E5-3A27-4C91-9B10-1F82A6D7E108}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{8B42D1E5-3A27-4C91-9B10-1F82A6D7E108}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{8B42D1E5-3A27-4C91-9B10-1F82A6D7E108}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{8B42D1E5-3A27-4C91-9B10-1F82A6D7E108}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

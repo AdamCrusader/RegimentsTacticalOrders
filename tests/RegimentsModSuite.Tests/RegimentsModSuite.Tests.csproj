@@ -23,6 +23,8 @@
     <Compile Include="..\..\mods\Regiments.RedStormRadioNet\Core\RadioAudioCatalogAndMath.cs" Link="Phase2B\RadioAudioCatalogAndMath.cs" />
     <Compile Include="..\..\mods\Regiments.XODoctrineAI\Core\FlankScreenSopBrain.cs" Link="Phase2C\FlankScreenSopBrain.cs" />
     <Compile Include="..\..\mods\Regiments.XODoctrineAI\Core\EnemyDoctrinePlanner.cs" Link="Phase2C\EnemyDoctrinePlanner.cs" />
+    <Compile Include="..\..\mods\Regiments.OperationalTheater\Core\TheaterGraphEngine.cs" Link="Phase2D\TheaterGraphEngine.cs" />
+    <Compile Include="..\..\mods\Regiments.OperationalTheater\Core\TheaterSidecarStore.cs" Link="Phase2D\TheaterSidecarStore.cs" />
     <Reference Include="System" />
     <Reference Include="System.Core" />
   </ItemGroup>
