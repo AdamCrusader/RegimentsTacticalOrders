@@ -82,6 +82,9 @@ namespace RegimentsModSuite.Tests
                 ("RedStormRadioNetTests.VoicePackCatalog_EmptyMissingAndMultiTakePacks_IndexesOnceInRamWithRoundRobinAndFallback", RedStormRadioNetTests.VoicePackCatalog_EmptyMissingAndMultiTakePacks_IndexesOnceInRamWithRoundRobinAndFallback),
                 ("RedStormRadioNetTests.RadioVolumeMath_RegimentsSliderSilenceFloor_DbOffsets_And8SectorBearings", RedStormRadioNetTests.RadioVolumeMath_RegimentsSliderSilenceFloor_DbOffsets_And8SectorBearings),
                 ("RedStormRadioNetTests.RuntimeFiles_NeverBypassUnityObjectLifetime_AndZeroHotLoopDiskChecks", RedStormRadioNetTests.RuntimeFiles_NeverBypassUnityObjectLifetime_AndZeroHotLoopDiskChecks),
+                ("XoDoctrineAiTests.HandleOrderIssued_ManualPlayerOrder_DetachesImmediately", XoDoctrineAiTests.HandleOrderIssued_ManualPlayerOrder_DetachesImmediately),
+                ("XoDoctrineAiTests.EvaluatePlatoon_AtgmHitOutsideCapZone_PopsSmokeAndReverses180mAwayFromThreat_AndUpdatesAnchorSoItNeverWalksBackIntoKillZone", XoDoctrineAiTests.EvaluatePlatoon_AtgmHitOutsideCapZone_PopsSmokeAndReverses180mAwayFromThreat_AndUpdatesAnchorSoItNeverWalksBackIntoKillZone),
+                ("XoDoctrineAiTests.EvaluatePlatoon_SoleCapZoneHolderAbove25PercentHealth_PopsSmokeInPlaceWithoutSurrenderingZone", XoDoctrineAiTests.EvaluatePlatoon_SoleCapZoneHolderAbove25PercentHealth_PopsSmokeInPlaceWithoutSurrenderingZone),
             };
 
             int passed = 0;

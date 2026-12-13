@@ -1,0 +1,340 @@
+using System;
+using System.Collections.Generic;
+using Regiments.XODoctrineAI;
+using RegimentsTacticalOrders;
+
+namespace RegimentsModSuite.Tests
+{
+    internal static class XoDoctrineAiTests
+    {
+        /// <summary>
+        /// Assertion 1 (Review Focus #1):
+        /// Any manual player order (!isInternalSopOrder / !SopOrderScope.IsIssuing) on an F6 screened platoon
+        /// MUST immediately detach that platoon from the SOP roster so the 2 Hz SOP loop never countermands
+        /// the player, whereas internal SOP reverse orders (isInternalSopOrder: true / SopOrderScope.Enter())
+        /// MUST preserve the SOP assignment.
+        /// </summary>
+        public static void HandleOrderIssued_ManualPlayerOrder_DetachesImmediately()
+        {
+            var roster = new Dictionary<int, SopPlatoonState>();
+            FlankScreenSopBrain.AssignPlatoon(roster, platoonId: 101, postPos: new Float2(400f, 800f), forwardDir: new Float2(0f, 1f), nowSec: 1.0f);
+            FlankScreenSopBrain.AssignPlatoon(roster, platoonId: 102, postPos: new Float2(650f, 800f), forwardDir: new Float2(0f, 1f), nowSec: 1.0f);
+            AssertEx.Equal(2, roster.Count, "Both flank platoons should be registered in SOP roster.");
+
+            // Verify SopOrderScope re-entrancy and default state.
+            AssertEx.False(SopOrderScope.IsIssuing, "SopOrderScope.IsIssuing must be false outside internal SOP dispatch.");
+            using (SopOrderScope.Enter())
+            {
+                AssertEx.True(SopOrderScope.IsIssuing, "SopOrderScope.IsIssuing must be true inside internal SOP scope.");
+                using (SopOrderScope.Enter())
+                {
+                    AssertEx.True(SopOrderScope.IsIssuing, "Nested SopOrderScope must keep IsIssuing true.");
+                }
+                AssertEx.True(SopOrderScope.IsIssuing, "Outer SopOrderScope must remain active after inner scope disposes.");
+
+                bool detachedOnInternal = FlankScreenSopBrain.HandleOrderIssued(roster, platoonId: 101, isInternalSopOrder: SopOrderScope.IsIssuing);
+                AssertEx.False(detachedOnInternal, "Internal SOP reverse order must NOT detach the platoon.");
+                AssertEx.True(roster.ContainsKey(101), "Platoon 101 must remain under F6 Flank Screen SOP during internal SOP order.");
+            }
+            AssertEx.False(SopOrderScope.IsIssuing, "SopOrderScope.IsIssuing must reset to false after disposal.");
+
+            // Manual player right-click order detaches platoon 101 immediately while leaving platoon 102 screened.
+            bool detachedOnManual = FlankScreenSopBrain.HandleOrderIssued(roster, platoonId: 101, isInternalSopOrder: SopOrderScope.IsIssuing);
+            AssertEx.True(detachedOnManual, "Manual player order must immediately detach screened platoon 101.");
+            AssertEx.False(roster.ContainsKey(101), "Platoon 101 must be removed from SOP roster immediately.");
+            AssertEx.True(roster.ContainsKey(102), "Sibling screened platoon 102 must remain active.");
+            AssertEx.Equal(1, roster.Count);
+
+            // Repeat manual order or order on unscreened platoon is a safe no-op returning false.
+            AssertEx.False(FlankScreenSopBrain.HandleOrderIssued(roster, platoonId: 101, isInternalSopOrder: false));
+            AssertEx.False(FlankScreenSopBrain.HandleOrderIssued(roster, platoonId: 999, isInternalSopOrder: false));
+            AssertEx.False(FlankScreenSopBrain.HandleOrderIssued(null, platoonId: 102, isInternalSopOrder: false));
+
+            // ToggleSelection & RemovePlatoon roster lifecycle checks.
+            var groupSelection = new List<(int PlatoonId, Float2 CurrentPos, Float2 ForwardDir)>
+            {
+                (102, new Float2(650f, 800f), new Float2(0f, 1f)),
+                (103, new Float2(900f, 800f), new Float2(0f, 1f)),
+            };
+            AssertEx.Equal(2, FlankScreenSopBrain.ToggleSelection(roster, groupSelection, nowSec: 2.0f),
+                "Mixed selection must assign unscreened platoons so all selected platoons become screened.");
+            AssertEx.Equal(0, FlankScreenSopBrain.ToggleSelection(roster, groupSelection, nowSec: 3.0f),
+                "Pressing F6 again when all selected platoons are already screened must toggle them off.");
+
+            FlankScreenSopBrain.AssignPlatoon(roster, platoonId: 104, postPos: new Float2(100f, 200f), forwardDir: Float2.Zero, nowSec: 4.0f);
+            AssertEx.True(FlankScreenSopBrain.RemovePlatoon(roster, platoonId: 104));
+            AssertEx.Equal(0, roster.Count);
+        }
+
+        /// <summary>
+        /// Assertion 2 (Review Focus #2 & #3 + Global Constraint #1):
+        /// - Screened units outside a cap zone never wander offensively toward weak enemies and never rotate to supply
+        ///   trucks even at 0% ammo, and never spend player Supply/TA points.
+        /// - On ATGM threat/hit (or superior armor penetration) outside a cap zone, the unit pops vehicle smoke,
+        ///   reverses 180m directly away from the threat vector, pings a player alert, updates its post anchor to the
+        ///   new 180m fallback slot, and enters a 15.0s survival cooldown so it neither spams reverse orders at 2 Hz
+        ///   nor ever walks back into the kill-zone after cooldown expiry.
+        /// </summary>
+        public static void EvaluatePlatoon_AtgmHitOutsideCapZone_PopsSmokeAndReverses180mAwayFromThreat_AndUpdatesAnchorSoItNeverWalksBackIntoKillZone()
+        {
+            var initialPost = new Float2(1000f, 2000f);
+            var north = new Float2(0f, 1f);
+            var state = new SopPlatoonState(platoonId: 201, anchorPos: initialPost, forwardDir: north, assignedAtSec: 0f);
+
+            // 1. Calm / nominal screening tick even with 0% ammo and a nearby weak spotted enemy:
+            // ZERO offensive wandering and ZERO supply-truck rotation!
+            var calmLowAmmoSnap = new SopPlatoonSnap(
+                platoonId: 201,
+                currentPos: initialPost,
+                forwardDir: north,
+                health01: 0.90f,
+                isPanicked: false,
+                isUnderAtgmThreat: false,
+                tookSuperiorArmorPenetration: false,
+                isOutgunnedBySpottedThreat: false,
+                hasThreatOrigin: false,
+                threatOriginPos: Float2.Zero,
+                isInActiveCapZone: false,
+                isSoleFriendlyInCapZone: false,
+                hasSmokeAvailable: true,
+                ammo01: 0.0f,
+                hasSpottedWeakEnemyTarget: true);
+
+            SopDecision calmDecision = FlankScreenSopBrain.EvaluatePlatoon(state, calmLowAmmoSnap, nowSec: 5.0f);
+            AssertEx.Equal(eSopReaction.HoldPost, calmDecision.Reaction, "Low ammo or weak target must never cause offensive wandering or supply rotation.");
+            AssertEx.False(calmDecision.ShouldIssueReverseOrder);
+            AssertEx.False(calmDecision.ShouldPopSmoke);
+            AssertEx.False(calmDecision.ShouldAlertPlayer);
+            AssertEx.False(calmDecision.ShouldSpendSupplyOrTacAid);
+            AssertEx.Near(initialPost.X, calmDecision.DestinationPos.X, 1e-3f);
+            AssertEx.Near(initialPost.Z, calmDecision.DestinationPos.Z, 1e-3f);
+
+            // 2. ATGM launch/hit from (1300, 2400) -> 500m away along (0.6, 0.8) bearing from (1000, 2000).
+            // Expected reverse vector is (-0.6, -0.8) * 180m = (-108, -144) -> fallback post (892, 1856).
+            var threatPos = new Float2(1300f, 2400f);
+            var atgmSnap = new SopPlatoonSnap(
+                platoonId: 201,
+                currentPos: initialPost,
+                forwardDir: new Float2(0.6f, 0.8f),
+                health01: 0.82f,
+                isPanicked: false,
+                isUnderAtgmThreat: true,
+                tookSuperiorArmorPenetration: false,
+                isOutgunnedBySpottedThreat: false,
+                hasThreatOrigin: true,
+                threatOriginPos: threatPos,
+                isInActiveCapZone: false,
+                isSoleFriendlyInCapZone: false,
+                hasSmokeAvailable: true);
+
+            SopDecision survivalDecision = FlankScreenSopBrain.EvaluatePlatoon(state, atgmSnap, nowSec: 10.0f);
+            AssertEx.Equal(eSopReaction.PopSmokeReverse180mAndAlert, survivalDecision.Reaction);
+            AssertEx.True(survivalDecision.ShouldPopSmoke, "Must pop vehicle smoke before reversing.");
+            AssertEx.True(survivalDecision.ShouldIssueReverseOrder, "Must issue 180m reverse order.");
+            AssertEx.True(survivalDecision.ShouldAlertPlayer, "Must alert player when flank screen falls back.");
+            AssertEx.False(survivalDecision.ShouldSpendSupplyOrTacAid, "Must never spend player Supply or Tactical Aid points.");
+
+            var expectedFallback = new Float2(892f, 1856f);
+            AssertEx.Near(FlankScreenSopBrain.ReverseDistanceMeters, Float2.Distance(initialPost, survivalDecision.DestinationPos), 1e-2f,
+                "Fallback destination must be exactly 180m from current position.");
+            AssertEx.Near(expectedFallback.X, survivalDecision.DestinationPos.X, 1e-2f);
+            AssertEx.Near(expectedFallback.Z, survivalDecision.DestinationPos.Z, 1e-2f);
+            AssertEx.True(Float2.Distance(threatPos, survivalDecision.DestinationPos) > Float2.Distance(threatPos, initialPost) + 179.9f,
+                "Fallback destination must move directly away from the ATGM threat vector.");
+
+            // State anchor and 15.0s survival cooldown must update immediately.
+            AssertEx.Near(expectedFallback.X, state.AnchorPos.X, 1e-2f, "Post anchor must update to fallback defilade position.");
+            AssertEx.Near(expectedFallback.Z, state.AnchorPos.Z, 1e-2f, "Post anchor must update to fallback defilade position.");
+            AssertEx.Near(25.0f, state.SurvivalCooldownUntilSec, 1e-3f, "15.0s survival cooldown must lock until t = 25.0s.");
+
+            // 3. During the 15.0s cooldown window (e.g. 2 Hz ticks at t = 10.5s .. 24.9s), even if still flagged under ATGM fire,
+            // it MUST NOT re-trigger duplicate smoke/reverse orders.
+            var midReverseUnderFireSnap = new SopPlatoonSnap(
+                platoonId: 201,
+                currentPos: new Float2(946f, 1928f),
+                forwardDir: new Float2(0.6f, 0.8f),
+                health01: 0.82f,
+                isPanicked: false,
+                isUnderAtgmThreat: true,
+                tookSuperiorArmorPenetration: true,
+                isOutgunnedBySpottedThreat: true,
+                hasThreatOrigin: true,
+                threatOriginPos: threatPos,
+                isInActiveCapZone: false,
+                isSoleFriendlyInCapZone: false,
+                hasSmokeAvailable: true);
+
+            SopDecision cooldownTick1 = FlankScreenSopBrain.EvaluatePlatoon(state, midReverseUnderFireSnap, nowSec: 10.5f);
+            SopDecision cooldownTick2 = FlankScreenSopBrain.EvaluatePlatoon(state, midReverseUnderFireSnap, nowSec: 24.9f);
+            AssertEx.Equal(eSopReaction.HoldPost, cooldownTick1.Reaction, "Cooldown tick at +0.5s must not re-trigger reverse spam.");
+            AssertEx.True(cooldownTick1.IsInSurvivalCooldown);
+            AssertEx.False(cooldownTick1.ShouldIssueReverseOrder);
+            AssertEx.False(cooldownTick1.ShouldPopSmoke);
+            AssertEx.False(cooldownTick1.ShouldAlertPlayer);
+
+            AssertEx.Equal(eSopReaction.HoldPost, cooldownTick2.Reaction, "Cooldown tick at +14.9s must still hold fallback slot.");
+            AssertEx.True(cooldownTick2.IsInSurvivalCooldown);
+            AssertEx.Equal(1, state.TriggerCount, "TriggerCount must remain 1 across the entire 15.0s cooldown window.");
+
+            // 4. After 15.0s cooldown expires (t = 26.0s), settled at fallback post (892, 1856):
+            // Anchor remains (892, 1856) so it NEVER walks back into the (1000, 2000) ATGM kill-zone!
+            var settledAtFallbackSnap = new SopPlatoonSnap(
+                platoonId: 201,
+                currentPos: expectedFallback,
+                forwardDir: new Float2(0.6f, 0.8f),
+                health01: 0.82f,
+                isPanicked: false,
+                isUnderAtgmThreat: false,
+                tookSuperiorArmorPenetration: false,
+                isOutgunnedBySpottedThreat: false,
+                hasThreatOrigin: false,
+                threatOriginPos: Float2.Zero,
+                isInActiveCapZone: false,
+                isSoleFriendlyInCapZone: false,
+                hasSmokeAvailable: false);
+
+            SopDecision postCooldownDecision = FlankScreenSopBrain.EvaluatePlatoon(state, settledAtFallbackSnap, nowSec: 26.0f);
+            AssertEx.Equal(eSopReaction.HoldPost, postCooldownDecision.Reaction);
+            AssertEx.False(postCooldownDecision.IsInSurvivalCooldown);
+            AssertEx.False(postCooldownDecision.ShouldIssueReverseOrder);
+            AssertEx.Near(expectedFallback.X, postCooldownDecision.DestinationPos.X, 1e-2f,
+                "After cooldown expiry, unit must hold its new fallback anchor rather than returning to old kill-zone.");
+            AssertEx.Near(expectedFallback.Z, postCooldownDecision.DestinationPos.Z, 1e-2f,
+                "After cooldown expiry, unit must hold its new fallback anchor rather than returning to old kill-zone.");
+            AssertEx.Near(expectedFallback.X, state.AnchorPos.X, 1e-2f);
+            AssertEx.Near(expectedFallback.Z, state.AnchorPos.Z, 1e-2f);
+        }
+
+        /// <summary>
+        /// Assertion 3 (Review Focus #2):
+        /// - When a screened platoon is the SOLE friendly unit holding an active CapturableZone with health01 >= 0.25f
+        ///   and not panicked, ATGM or armor penetration triggers PopSmokeInPlaceAndAlert (zero reverse order, anchor
+        ///   preserved inside the capture boundary so the zone is never surrendered on minor/moderate fire).
+        /// - When health01 drops below 0.25f (or unit panics, or a second friendly platoon also holds the zone),
+        ///   survival takes priority and triggers PopSmokeReverse180mAndAlert.
+        /// </summary>
+        public static void EvaluatePlatoon_SoleCapZoneHolderAbove25PercentHealth_PopsSmokeInPlaceWithoutSurrenderingZone()
+        {
+            var capZonePos = new Float2(500f, 500f);
+            var north = new Float2(0f, 1f);
+            var threatNorth = new Float2(500f, 950f);
+            var state = new SopPlatoonState(platoonId: 301, anchorPos: capZonePos, forwardDir: north, assignedAtSec: 0f);
+
+            // 1. Sole friendly holder at 60% health under ATGM strike -> PopSmokeInPlaceAndAlert!
+            var soleHolderHealthySnap = new SopPlatoonSnap(
+                platoonId: 301,
+                currentPos: capZonePos,
+                forwardDir: north,
+                health01: 0.60f,
+                isPanicked: false,
+                isUnderAtgmThreat: true,
+                tookSuperiorArmorPenetration: true,
+                isOutgunnedBySpottedThreat: false,
+                hasThreatOrigin: true,
+                threatOriginPos: threatNorth,
+                isInActiveCapZone: true,
+                isSoleFriendlyInCapZone: true,
+                hasSmokeAvailable: true);
+
+            SopDecision holdZoneDecision = FlankScreenSopBrain.EvaluatePlatoon(state, soleHolderHealthySnap, nowSec: 10.0f);
+            AssertEx.Equal(eSopReaction.PopSmokeInPlaceAndAlert, holdZoneDecision.Reaction,
+                "Sole friendly cap-zone holder >= 25% HP must pop smoke in place instead of surrendering the capture zone.");
+            AssertEx.True(holdZoneDecision.ShouldPopSmoke);
+            AssertEx.True(holdZoneDecision.ShouldAlertPlayer);
+            AssertEx.False(holdZoneDecision.ShouldIssueReverseOrder, "Must NOT issue a reverse order out of the sole-held capture zone.");
+            AssertEx.False(holdZoneDecision.ShouldSpendSupplyOrTacAid);
+            AssertEx.Near(capZonePos.X, holdZoneDecision.DestinationPos.X, 1e-3f);
+            AssertEx.Near(capZonePos.Z, holdZoneDecision.DestinationPos.Z, 1e-3f);
+            AssertEx.Near(capZonePos.X, state.AnchorPos.X, 1e-3f);
+            AssertEx.Near(capZonePos.Z, state.AnchorPos.Z, 1e-3f);
+
+            // 2. Exact 25% threshold boundary (health01 == 0.25f, not panicked) after cooldown -> still holds zone in place.
+            var soleHolderAtExact25Snap = new SopPlatoonSnap(
+                platoonId: 301,
+                currentPos: capZonePos,
+                forwardDir: north,
+                health01: 0.25f,
+                isPanicked: false,
+                isUnderAtgmThreat: true,
+                tookSuperiorArmorPenetration: false,
+                isOutgunnedBySpottedThreat: false,
+                hasThreatOrigin: true,
+                threatOriginPos: threatNorth,
+                isInActiveCapZone: true,
+                isSoleFriendlyInCapZone: true,
+                hasSmokeAvailable: true);
+
+            SopDecision boundaryDecision = FlankScreenSopBrain.EvaluatePlatoon(state, soleHolderAtExact25Snap, nowSec: 26.0f);
+            AssertEx.Equal(eSopReaction.PopSmokeInPlaceAndAlert, boundaryDecision.Reaction,
+                "Exact 25% health threshold (health01 == 0.25f) must still hold sole-held capture zone.");
+            AssertEx.False(boundaryDecision.ShouldIssueReverseOrder);
+
+            // 3. Critical health < 25% (health01 == 0.24f) in sole-held cap zone after cooldown -> reverses 180m to survive!
+            var soleHolderCriticalHpSnap = new SopPlatoonSnap(
+                platoonId: 301,
+                currentPos: capZonePos,
+                forwardDir: north,
+                health01: 0.24f,
+                isPanicked: false,
+                isUnderAtgmThreat: false,
+                tookSuperiorArmorPenetration: true,
+                isOutgunnedBySpottedThreat: false,
+                hasThreatOrigin: true,
+                threatOriginPos: threatNorth,
+                isInActiveCapZone: true,
+                isSoleFriendlyInCapZone: true,
+                hasSmokeAvailable: true);
+
+            SopDecision criticalReverseDecision = FlankScreenSopBrain.EvaluatePlatoon(state, soleHolderCriticalHpSnap, nowSec: 42.0f);
+            AssertEx.Equal(eSopReaction.PopSmokeReverse180mAndAlert, criticalReverseDecision.Reaction,
+                "Sole cap-zone holder below 25% health must reverse 180m rather than dying on the point.");
+            AssertEx.True(criticalReverseDecision.ShouldIssueReverseOrder);
+            AssertEx.Near(500f, criticalReverseDecision.DestinationPos.X, 1e-2f);
+            AssertEx.Near(320f, criticalReverseDecision.DestinationPos.Z, 1e-2f);
+
+            // 4. Panicked sole cap-zone holder even at 75% HP -> reverses 180m!
+            var panickedState = new SopPlatoonState(platoonId: 302, anchorPos: capZonePos, forwardDir: north, assignedAtSec: 0f);
+            var panickedSoleHolderSnap = new SopPlatoonSnap(
+                platoonId: 302,
+                currentPos: capZonePos,
+                forwardDir: north,
+                health01: 0.75f,
+                isPanicked: true,
+                isUnderAtgmThreat: true,
+                tookSuperiorArmorPenetration: false,
+                isOutgunnedBySpottedThreat: false,
+                hasThreatOrigin: true,
+                threatOriginPos: threatNorth,
+                isInActiveCapZone: true,
+                isSoleFriendlyInCapZone: true,
+                hasSmokeAvailable: true);
+
+            SopDecision panickedDecision = FlankScreenSopBrain.EvaluatePlatoon(panickedState, panickedSoleHolderSnap, nowSec: 10.0f);
+            AssertEx.Equal(eSopReaction.PopSmokeReverse180mAndAlert, panickedDecision.Reaction,
+                "Panicked platoon in cap zone must reverse 180m.");
+            AssertEx.True(panickedDecision.ShouldIssueReverseOrder);
+
+            // 5. Non-sole friendly in cap zone (another friendly platoon holds the zone) at 80% HP -> free to reverse 180m!
+            var sharedZoneState = new SopPlatoonState(platoonId: 303, anchorPos: capZonePos, forwardDir: north, assignedAtSec: 0f);
+            var sharedZoneSnap = new SopPlatoonSnap(
+                platoonId: 303,
+                currentPos: capZonePos,
+                forwardDir: north,
+                health01: 0.80f,
+                isPanicked: false,
+                isUnderAtgmThreat: true,
+                tookSuperiorArmorPenetration: false,
+                isOutgunnedBySpottedThreat: false,
+                hasThreatOrigin: true,
+                threatOriginPos: threatNorth,
+                isInActiveCapZone: true,
+                isSoleFriendlyInCapZone: false,
+                hasSmokeAvailable: true);
+
+            SopDecision sharedZoneDecision = FlankScreenSopBrain.EvaluatePlatoon(sharedZoneState, sharedZoneSnap, nowSec: 10.0f);
+            AssertEx.Equal(eSopReaction.PopSmokeReverse180mAndAlert, sharedZoneDecision.Reaction,
+                "Non-sole cap-zone platoon can safely reverse 180m because another friendly still holds the zone.");
+            AssertEx.True(sharedZoneDecision.ShouldIssueReverseOrder);
+        }
+    }
+}
