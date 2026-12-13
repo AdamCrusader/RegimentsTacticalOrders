@@ -81,6 +81,10 @@
       <HintPath>$(ManagedDir)\Unity.TextMeshPro.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <Reference Include="Sirenix.Serialization">
+      <HintPath>$(ManagedDir)\Sirenix.Serialization.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
   </ItemGroup>
 
   <Target Name="DeployToPlugins" AfterTargets="Build" Condition="'$(DeployToGame)' != 'false' and Exists('$(GameDir)\Regiments.exe')">

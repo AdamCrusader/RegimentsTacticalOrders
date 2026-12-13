@@ -53,22 +53,41 @@ try {
     }
     Write-Host "[2/8] Verified BepInEx_win_x64_5.4.23.6.zip SHA-256 ($actualHash)" -ForegroundColor Green
 
-    # 3. Build & run unit test suite
-    Write-Host "[3/8] Building and running installer unit tests..." -ForegroundColor Cyan
+    # 3. Build & run unit test suites (Installer + Mod Suite)
+    Write-Host "[3/8] Building and running unit test suites..." -ForegroundColor Cyan
     & dotnet build (Join-Path $RepoRoot "tests\RegimentsTacticalOrders.Installer.Tests\RegimentsTacticalOrders.Installer.Tests.csproj") -c Release --nologo -v quiet
-    if ($LASTEXITCODE -ne 0) { throw "Unit test project build failed." }
+    if ($LASTEXITCODE -ne 0) { throw "Installer unit test project build failed." }
 
     $TestExe = Join-Path $RepoRoot "tests\RegimentsTacticalOrders.Installer.Tests\bin\Release\net472\RegimentsTacticalOrders.Installer.Tests.exe"
     & $TestExe
     if ($LASTEXITCODE -ne 0) { throw "Installer unit tests failed." }
 
-    # 4. Build Mod DLL (without mutating live game folder)
-    Write-Host "[4/8] Building RegimentsTacticalOrders.dll (Release)..." -ForegroundColor Cyan
+    & dotnet build (Join-Path $RepoRoot "tests\RegimentsModSuite.Tests\RegimentsModSuite.Tests.csproj") -c Release -p:DeployToGame=false --nologo -v quiet
+    if ($LASTEXITCODE -ne 0) { throw "Mod suite unit test project build failed." }
+
+    $SuiteTestExe = Join-Path $RepoRoot "tests\RegimentsModSuite.Tests\bin\Release\net472\RegimentsModSuite.Tests.exe"
+    & $SuiteTestExe
+    if ($LASTEXITCODE -ne 0) { throw "Mod suite unit tests failed." }
+
+    # 4. Build Mod DLLs (without mutating live game folder)
+    Write-Host "[4/8] Building RegimentsTacticalOrders.dll and Regiments.BlackBoxTacView.dll (Release)..." -ForegroundColor Cyan
     & dotnet build (Join-Path $RepoRoot "RegimentsTacticalOrders.csproj") -c Release -p:DeployToGame=false --nologo -v quiet
     if ($LASTEXITCODE -ne 0) { throw "Mod DLL build failed." }
 
     $ModDllPath = Join-Path $RepoRoot "bin\Release\net472\RegimentsTacticalOrders.dll"
     if (-not (Test-Path $ModDllPath)) { throw "Compiled Mod DLL not found at $ModDllPath" }
+
+    $BlackBoxCsproj = Join-Path $RepoRoot "mods\Regiments.BlackBoxTacView\Regiments.BlackBoxTacView.csproj"
+    [xml]$bbXml = Get-Content $BlackBoxCsproj
+    $bbVerNode = $bbXml.Project.PropertyGroup.Version | Select-Object -First 1
+    $BlackBoxVersion = if ($bbVerNode -is [System.Xml.XmlElement]) { $bbVerNode.InnerText.Trim() } else { ([string]$bbVerNode).Trim() }
+    if ([string]::IsNullOrWhiteSpace($BlackBoxVersion)) { $BlackBoxVersion = "1.0.0" }
+
+    & dotnet build $BlackBoxCsproj -c Release -p:DeployToGame=false --nologo -v quiet
+    if ($LASTEXITCODE -ne 0) { throw "Regiments.BlackBoxTacView.dll build failed." }
+
+    $BlackBoxDllPath = Join-Path $RepoRoot "mods\Regiments.BlackBoxTacView\bin\Release\net472\Regiments.BlackBoxTacView.dll"
+    if (-not (Test-Path $BlackBoxDllPath)) { throw "Compiled BlackBox DLL not found at $BlackBoxDllPath" }
 
     # Helper: write POSIX forward-slash zip archives (Windows + Steam Deck / Linux compatible)
     function New-NormalizedZip {
@@ -185,14 +204,17 @@ try {
     $PayloadStage = Join-Path $StageRoot "payload"
     $AllInOneStage = Join-Path $StageRoot "allinone"
     $PluginOnlyStage = Join-Path $StageRoot "pluginonly"
+    $BbAllInOneStage = Join-Path $StageRoot "bb_allinone"
+    $BbPluginOnlyStage = Join-Path $StageRoot "bb_pluginonly"
 
     $ReleaseDir = Join-Path $RepoRoot "Release"
     New-Item -ItemType Directory -Force -Path $ReleaseDir | Out-Null
 
     try {
-        # Extract verbatim BepInEx 5.4.23.6 into PayloadStage & AllInOneStage
+        # Extract verbatim BepInEx 5.4.23.6 into PayloadStage, AllInOneStage & BbAllInOneStage
         [System.IO.Compression.ZipFile]::ExtractToDirectory($VendorZip, $PayloadStage)
         [System.IO.Compression.ZipFile]::ExtractToDirectory($VendorZip, $AllInOneStage)
+        [System.IO.Compression.ZipFile]::ExtractToDirectory($VendorZip, $BbAllInOneStage)
 
         foreach ($dir in @($PayloadStage, $AllInOneStage, $PluginOnlyStage)) {
             $pDir = Join-Path $dir "BepInEx\plugins"
@@ -200,12 +222,18 @@ try {
             Copy-Item -Path $ModDllPath -Destination (Join-Path $pDir "RegimentsTacticalOrders.dll") -Force
         }
 
+        foreach ($dir in @($BbAllInOneStage, $BbPluginOnlyStage)) {
+            $pDir = Join-Path $dir "BepInEx\plugins"
+            New-Item -ItemType Directory -Force -Path $pDir | Out-Null
+            Copy-Item -Path $BlackBoxDllPath -Destination (Join-Path $pDir "Regiments.BlackBoxTacView.dll") -Force
+        }
+
         # Embedded payload gets license beside plugin DLL
         Copy-Item -Path (Join-Path $RepoRoot "THIRD_PARTY_LICENSES.txt") `
                   -Destination (Join-Path $PayloadStage "BepInEx\plugins\RegimentsTacticalOrders.THIRD_PARTY_LICENSES.txt") -Force
 
         # Zip distributions get README.md, LICENSE, and THIRD_PARTY_LICENSES.txt at archive root
-        foreach ($zipStage in @($AllInOneStage, $PluginOnlyStage)) {
+        foreach ($zipStage in @($AllInOneStage, $PluginOnlyStage, $BbAllInOneStage, $BbPluginOnlyStage)) {
             Copy-Item -Path (Join-Path $RepoRoot "README.md") -Destination (Join-Path $zipStage "README.md") -Force
             Copy-Item -Path (Join-Path $RepoRoot "LICENSE") -Destination (Join-Path $zipStage "LICENSE.txt") -Force
             Copy-Item -Path (Join-Path $RepoRoot "THIRD_PARTY_LICENSES.txt") -Destination (Join-Path $zipStage "THIRD_PARTY_LICENSES.txt") -Force
@@ -222,9 +250,13 @@ try {
         $AllInOneZip = Join-Path $ReleaseDir "RegimentsTacticalOrders_v${Version}_AllInOne.zip"
         $PluginOnlyZip = Join-Path $ReleaseDir "RegimentsTacticalOrders_v${Version}_PluginOnly.zip"
         $SetupExe = Join-Path $ReleaseDir "RegimentsTacticalOrders_v${Version}_Setup.exe"
+        $BbAllInOneZip = Join-Path $ReleaseDir "RegimentsBlackBoxTacView_v${BlackBoxVersion}_AllInOne.zip"
+        $BbPluginOnlyZip = Join-Path $ReleaseDir "RegimentsBlackBoxTacView_v${BlackBoxVersion}_PluginOnly.zip"
 
         New-NormalizedZip -SourceDir $AllInOneStage -DestinationZip $AllInOneZip
         New-NormalizedZip -SourceDir $PluginOnlyStage -DestinationZip $PluginOnlyZip
+        New-NormalizedZip -SourceDir $BbAllInOneStage -DestinationZip $BbAllInOneZip
+        New-NormalizedZip -SourceDir $BbPluginOnlyStage -DestinationZip $BbPluginOnlyZip
 
         # 6. Build standalone Setup.exe with embedded payload.zip + custom icon
         Write-Host "[6/8] Building standalone Setup.exe (Option A)..." -ForegroundColor Cyan
@@ -251,7 +283,7 @@ try {
 
         # 7. Generate SHA256SUMS.txt & release_notes_v<Version>.md
         Write-Host "[7/8] Generating SHA256SUMS.txt and GitHub release notes..." -ForegroundColor Cyan
-        $Artifacts = @($SetupExe, $AllInOneZip, $PluginOnlyZip)
+        $Artifacts = @($SetupExe, $AllInOneZip, $PluginOnlyZip, $BbAllInOneZip, $BbPluginOnlyZip)
         $ShaLines = foreach ($art in $Artifacts) {
             $h = (Get-FileHash -Path $art -Algorithm SHA256).Hash.ToLowerInvariant()
             $n = Split-Path -Leaf $art
@@ -403,6 +435,24 @@ try {
             }
         } finally {
             $zCheck.Dispose()
+        }
+
+        # Verify POSIX forward slashes and required entries in RegimentsBlackBoxTacView archives
+        foreach ($bbZip in @($BbPluginOnlyZip, $BbAllInOneZip)) {
+            $bbCheck = [System.IO.Compression.ZipFile]::OpenRead($bbZip)
+            try {
+                $bbEntries = @($bbCheck.Entries | ForEach-Object { $_.FullName })
+                foreach ($backslashed in ($bbEntries | Where-Object { $_ -match '\\' })) {
+                    throw "Found Windows backslash in zip entry '$backslashed' inside $(Split-Path -Leaf $bbZip)."
+                }
+                foreach ($req in @("BepInEx/plugins/Regiments.BlackBoxTacView.dll", "README.md", "LICENSE.txt", "THIRD_PARTY_LICENSES.txt")) {
+                    if ($bbEntries -notcontains $req) {
+                        throw "$(Split-Path -Leaf $bbZip) is missing required entry: $req"
+                    }
+                }
+            } finally {
+                $bbCheck.Dispose()
+            }
         }
 
         Write-Host ""

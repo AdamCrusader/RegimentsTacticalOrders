@@ -1203,8 +1203,8 @@ namespace Regiments.BlackBoxTacView
                 return false;
             }
 
-            // Mid-battle FoW: strip shooter origin & ID whenever shooter was unspotted
-            if (!ev.WasShooterSpotted)
+            // Mid-battle FoW: strip enemy shooter origin & ID whenever shooter was unspotted
+            if (!ev.IsShooterFriendlyToPlayer && !ev.WasShooterSpotted)
             {
                 filtered = ev.WithMaskedShooterOrigin();
                 return true;
