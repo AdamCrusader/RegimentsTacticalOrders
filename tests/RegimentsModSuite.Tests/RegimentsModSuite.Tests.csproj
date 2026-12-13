@@ -13,6 +13,7 @@
   <ItemGroup>
     <Compile Include="..\..\Core\Primitives\Float2.cs" Link="Primitives\Float2.cs" />
     <Compile Include="..\..\Core\ModHotkeyRegistry.cs" Link="Core\ModHotkeyRegistry.cs" />
+    <Compile Include="..\..\Orders\AirAssaultSolver.cs" Link="Orders\AirAssaultSolver.cs" />
     <Reference Include="System" />
     <Reference Include="System.Core" />
   </ItemGroup>

@@ -1003,6 +1003,7 @@ namespace RegimentsTacticalOrders
             _ = ShootAndScootUserAction.instance;
             _ = MaskedMoveUserAction.instance;
             _ = BoundingOverwatchUserAction.instance;
+            _ = AirAssaultUserAction.instance;
             _ = TacticalVisionOverlay.EnsureInstance();
             _ = TacticalTimeController.EnsureInstance();
             _ = FireAndDisplaceManager.EnsureInstance();
@@ -1012,11 +1013,24 @@ namespace RegimentsTacticalOrders
             _ = AcousticBearingTracker.EnsureInstance();
             _ = TotSyncManager.EnsureInstance();
             _ = BoundingOverwatchCoordinator.EnsureInstance();
+            _ = AirAssaultManager.EnsureInstance();
 
             if (__instance.retreatModCmdButton != null
                 && __instance.retreatModCmdButton.GetComponent<RetreatButtonRightClickBridge>() == null)
             {
                 __instance.retreatModCmdButton.gameObject.AddComponent<RetreatButtonRightClickBridge>();
+            }
+
+            if (__instance.unloadCmdButton != null
+                && __instance.unloadCmdButton.GetComponent<UnloadButtonRightClickBridge>() == null)
+            {
+                __instance.unloadCmdButton.gameObject.AddComponent<UnloadButtonRightClickBridge>();
+            }
+
+            if (__instance.deploy_unloadCmdButton != null
+                && __instance.deploy_unloadCmdButton.GetComponent<UnloadButtonRightClickBridge>() == null)
+            {
+                __instance.deploy_unloadCmdButton.gameObject.AddComponent<UnloadButtonRightClickBridge>();
             }
 
             var rootCanvas = __instance.GetComponentInParent<Canvas>();
@@ -1348,6 +1362,59 @@ namespace RegimentsTacticalOrders
             Object.Destroy(inactiveHolder);
 
             return newCtrl;
+        }
+    }
+
+    /// <summary>
+    /// Attaches a Right-Click bridge onto the vanilla UnloadButtonController so Right-Clicking the Unload HUD button
+    /// enters Feature 1.1 NOE Air-Assault LZ plotting mode (N) without triggering Left-Click instant unload-in-place.
+    /// </summary>
+    internal sealed class UnloadButtonRightClickBridge : MonoBehaviour, IPointerClickHandler
+    {
+        private CommandButtonController _btnCtrl;
+
+        private void Awake()
+        {
+            _btnCtrl = GetComponent<CommandButtonController>();
+        }
+
+        public void OnPointerClick(PointerEventData eventData)
+        {
+            if (eventData != null
+                && eventData.button == PointerEventData.InputButton.Right
+                && TacticalEventBus.IsTacticalGameplayInputAllowed())
+            {
+                AirAssaultManager.EnsureInstance().TryBeginPlottingForCurrentSelection();
+            }
+        }
+
+        private void LateUpdate()
+        {
+            if (_btnCtrl == null)
+                _btnCtrl = GetComponent<CommandButtonController>();
+
+            if (_btnCtrl != null
+                && _btnCtrl.contextIcon != null
+                && AirAssaultUserAction.PeekInstance != null
+                && AirAssaultUserAction.PeekInstance.hasContext)
+            {
+                _btnCtrl.contextIcon.enabled = _btnCtrl.IsVisible();
+            }
+        }
+    }
+
+    [HarmonyPatch(typeof(CommandButtonController), "OnEnable")]
+    internal static class UnloadButtonRightClickPatch
+    {
+        private static void Postfix(CommandButtonController __instance)
+        {
+            if (!(__instance is UnloadButtonController))
+                return;
+
+            if (__instance.GetComponent<UnloadButtonRightClickBridge>() == null)
+            {
+                __instance.gameObject.AddComponent<UnloadButtonRightClickBridge>();
+            }
         }
     }
 }

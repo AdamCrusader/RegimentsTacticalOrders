@@ -53,6 +53,10 @@ namespace RegimentsModSuite.Tests
                 ("Test_Float2_RotateRad_OrthogonalHalfTurnAndNormPreservation", Test_Float2_RotateRad_OrthogonalHalfTurnAndNormPreservation),
                 ("Test_ModHotkeyRegistry_DesignersCutHotkeys_ZeroOverlapWithVanillaSteamAndV25", Test_ModHotkeyRegistry_DesignersCutHotkeys_ZeroOverlapWithVanillaSteamAndV25),
                 ("Test_ModHotkeyRegistry_FindConflicts_DetectsCollisionsAndDuplicates", Test_ModHotkeyRegistry_FindConflicts_DetectsCollisionsAndDuplicates),
+                ("AirAssaultSolverTests.SolvePlan_ThreadsAroundHeloAaAndSelectsDefiladeLz", AirAssaultSolverTests.SolvePlan_ThreadsAroundHeloAaAndSelectsDefiladeLz),
+                ("AirAssaultSolverTests.SolvePlan_ForestOrWaterObjective_SpiralsToClearWalkableLzOrAbortsIfIsland", AirAssaultSolverTests.SolvePlan_ForestOrWaterObjective_SpiralsToClearWalkableLzOrAbortsIfIsland),
+                ("AirAssaultSolverTests.EvaluateMidFlightHotAbort_SuppressionAtOrAbove45Percent_EmergencyDropsIfWalkableNearObjectiveElseReverses", AirAssaultSolverTests.EvaluateMidFlightHotAbort_SuppressionAtOrAbove45Percent_EmergencyDropsIfWalkableNearObjectiveElseReverses),
+                ("AirAssaultSolverTests.SolvePlan_SmokeEtaNearObjective_SynchronizesPreHoldSeconds", AirAssaultSolverTests.SolvePlan_SmokeEtaNearObjective_SynchronizesPreHoldSeconds),
             };
 
             int passed = 0;
