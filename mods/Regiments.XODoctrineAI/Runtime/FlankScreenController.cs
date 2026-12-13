@@ -548,13 +548,12 @@ namespace Regiments.XODoctrineAI
             if (enemies == null || enemies.Count == 0)
                 return false;
 
-            int myMaxAp = 0;
-            float myMaxGroundRange = 0f;
+            float baseMyGroundRange = 0f;
             if (plt.weaponQueries != null)
             {
                 try
                 {
-                    myMaxGroundRange = plt.weaponQueries.GetViableMaximumRange(plt.targetType);
+                    baseMyGroundRange = plt.weaponQueries.GetViableMaximumRange(plt.targetType);
                 }
                 catch { }
             }
@@ -576,7 +575,6 @@ namespace Regiments.XODoctrineAI
 
                 Vector3 ep = enemy.cachedPosition;
                 Float2 enemyPos = new Float2(ep.x, ep.z);
-                float dist = Float2.Distance(myPos, enemyPos);
 
                 float enemyRangeVsMe = 0f;
                 int enemyApVsMe = 0;
@@ -586,17 +584,22 @@ namespace Regiments.XODoctrineAI
                     {
                         enemyRangeVsMe = enemy.weaponQueries.GetViableMaximumRange(plt);
                         enemyApVsMe = enemy.weaponQueries.GetMaximumAP(plt);
-                        if (myMaxAp == 0 && plt.weaponQueries != null)
-                        {
-                            myMaxAp = plt.weaponQueries.GetMaximumAP(enemy);
-                            myMaxGroundRange = Mathf.Max(myMaxGroundRange, plt.weaponQueries.GetViableMaximumRange(enemy));
-                        }
                     }
                     catch { }
                 }
 
-                if (enemyRangeVsMe <= 50f || dist > enemyRangeVsMe)
-                    continue;
+                // Compute friendly AP and viable range fresh per enemy target (never cache across different enemy target types!).
+                int myApVsEnemy = 0;
+                float myRangeVsEnemy = baseMyGroundRange;
+                if (plt.weaponQueries != null)
+                {
+                    try
+                    {
+                        myApVsEnemy = plt.weaponQueries.GetMaximumAP(enemy);
+                        myRangeVsEnemy = Mathf.Max(myRangeVsEnemy, plt.weaponQueries.GetViableMaximumRange(enemy));
+                    }
+                    catch { }
+                }
 
                 bool hasDirectLos = false;
                 if (plt.vision != null)
@@ -608,21 +611,20 @@ namespace Regiments.XODoctrineAI
                     catch { }
                 }
 
-                if (!hasDirectLos)
-                    continue;
+                var sample = new SpottedEnemyEngagementSample(
+                    enemyPos: enemyPos,
+                    enemyApVsMe: enemyApVsMe,
+                    enemyRangeVsMe: enemyRangeVsMe,
+                    myApVsEnemy: myApVsEnemy,
+                    myRangeVsEnemy: myRangeVsEnemy,
+                    hasDirectLos: hasDirectLos);
 
-                bool outrangedByHeavyThreat = enemyApVsMe >= 12 && (myMaxGroundRange + 150f < dist || myMaxAp + 4 < enemyApVsMe);
-                bool fragileScoutExposed = isFragileReconOrLight && enemyApVsMe >= 6 && myMaxAp < enemyApVsMe;
-
-                if (outrangedByHeavyThreat || fragileScoutExposed)
+                if (FlankScreenSopBrain.IsOutgunnedBySpottedEnemy(myPos, isFragileReconOrLight, sample, out float dSq)
+                    && dSq < closestThreatDistSq)
                 {
-                    float dSq = (enemyPos - myPos).LengthSq;
-                    if (dSq < closestThreatDistSq)
-                    {
-                        closestThreatDistSq = dSq;
-                        hasThreatOrigin = true;
-                        threatOrigin = enemyPos;
-                    }
+                    closestThreatDistSq = dSq;
+                    hasThreatOrigin = true;
+                    threatOrigin = enemyPos;
                 }
             }
 

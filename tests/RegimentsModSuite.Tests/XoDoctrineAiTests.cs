@@ -629,5 +629,97 @@ namespace RegimentsModSuite.Tests
             AssertEx.False(doctrinePlannerText.Contains("UnityEngine"),
                 "EnemyDoctrinePlanner.cs must remain 100% pure System.* C# with zero UnityEngine references.");
         }
+
+        /// <summary>
+        /// Phase 2C Task 3 Fix Round 1 Regression Test:
+        /// 1. Per-enemy AP/range evaluation: when spotted enemy [0] is infantry (where friendly ATGM/tank-destroyer only uses
+        ///    small-arms/HE with MyApVsEnemy = 1, MyRangeVsEnemy = 1100m) and spotted enemy [1] is an MBT at 2000m where our
+        ///    ATGM/tank-destroyer has MyApVsEnemy = 22 and MyRangeVsEnemy = 2600m vs EnemyApVsMe = 16, [0]'s small-arms AP/range
+        ///    MUST NOT leak onto [1] and falsely classify [1] as an outgunning superior threat.
+        /// 2. Runtime source guards confirm FlankScreenController computes myApVsEnemy/myRangeVsEnemy per enemy and
+        ///    SkitterDoctrinePatches.OnBeforeTryFormCombatSwarm never overwrites SkitterSwarmOrganizer's freeRoachCount.
+        /// </summary>
+        public static void FixRound1_PerEnemyApRangeEvaluation_AndPreservedFreeRoachCount()
+        {
+            var myPos = new Float2(1000f, 1000f);
+
+            // [0] Spotted infantry at 750m (our small-arms/HE vs infantry has AP=1, range=1100m).
+            // [1] Spotted medium tank at 2000m (our ATGM vs tank has AP=22, range=2600m; enemy tank has AP=16, range=2100m).
+            // Neither outguns our tank-destroyer / ATGM platoon!
+            var equalOrInferiorContacts = new List<SpottedEnemyEngagementSample>
+            {
+                new SpottedEnemyEngagementSample(
+                    enemyPos: new Float2(1000f, 1750f),
+                    enemyApVsMe: 2,
+                    enemyRangeVsMe: 600f,
+                    myApVsEnemy: 1,
+                    myRangeVsEnemy: 1100f,
+                    hasDirectLos: true),
+                new SpottedEnemyEngagementSample(
+                    enemyPos: new Float2(1000f, 3000f),
+                    enemyApVsMe: 16,
+                    enemyRangeVsMe: 2100f,
+                    myApVsEnemy: 22,
+                    myRangeVsEnemy: 2600f,
+                    hasDirectLos: true),
+            };
+
+            bool falselyOutgunned = FlankScreenSopBrain.TrySelectClosestSuperiorSpottedThreat(
+                myPos,
+                isFragileReconOrLight: false,
+                spottedSamples: equalOrInferiorContacts,
+                out _);
+
+            AssertEx.False(falselyOutgunned,
+                "Small-arms AP=1 against spotted infantry [0] must never carry over to misclassify equal/inferior tank [1] as superior.");
+
+            // Now add [2]: a genuinely outranging enemy heavy ATGM/MBT at 2650m (EnemyRange=2800m, EnemyAP=24, MyRange=2200m, MyAP=17).
+            var mixedWithRealSuperiorThreat = new List<SpottedEnemyEngagementSample>(equalOrInferiorContacts)
+            {
+                new SpottedEnemyEngagementSample(
+                    enemyPos: new Float2(1000f, 3650f),
+                    enemyApVsMe: 24,
+                    enemyRangeVsMe: 2800f,
+                    myApVsEnemy: 17,
+                    myRangeVsEnemy: 2200f,
+                    hasDirectLos: true),
+            };
+
+            bool detectedRealThreat = FlankScreenSopBrain.TrySelectClosestSuperiorSpottedThreat(
+                myPos,
+                isFragileReconOrLight: false,
+                spottedSamples: mixedWithRealSuperiorThreat,
+                out Float2 selectedOrigin);
+
+            AssertEx.True(detectedRealThreat, "Genuinely superior long-range heavy threat [2] must be detected.");
+            AssertEx.Near(1000f, selectedOrigin.X, 1e-3f);
+            AssertEx.Near(3650f, selectedOrigin.Z, 1e-3f);
+
+            // Verify runtime source guards in FlankScreenController.cs and SkitterDoctrinePatches.cs.
+            string cursor = AppDomain.CurrentDomain.BaseDirectory;
+            string modRoot = null;
+            for (int depth = 0; depth < 8 && !string.IsNullOrEmpty(cursor); depth++)
+            {
+                string candidate = Path.Combine(cursor, "mods", "Regiments.XODoctrineAI");
+                if (Directory.Exists(candidate))
+                {
+                    modRoot = candidate;
+                    break;
+                }
+                DirectoryInfo parent = Directory.GetParent(cursor);
+                cursor = parent != null ? parent.FullName : null;
+            }
+
+            AssertEx.True(modRoot != null, "Could not locate mods/Regiments.XODoctrineAI directory.");
+            string controllerSource = File.ReadAllText(Path.Combine(modRoot, "Runtime", "FlankScreenController.cs"));
+            AssertEx.False(controllerSource.Contains("myMaxAp == 0"),
+                "FlankScreenController must not cache myMaxAp across distinct enemy targets.");
+            AssertEx.True(controllerSource.Contains("FlankScreenSopBrain.IsOutgunnedBySpottedEnemy"),
+                "FlankScreenController must delegate per-enemy superior-threat checks to FlankScreenSopBrain.IsOutgunnedBySpottedEnemy.");
+
+            string skitterSource = File.ReadAllText(Path.Combine(modRoot, "Runtime", "SkitterDoctrinePatches.cs"));
+            AssertEx.False(skitterSource.Contains("freeRoachCount ="),
+                "SkitterDoctrinePatches must never clobber SkitterSwarmOrganizer's ref freeRoachCount.");
+        }
     }
 }

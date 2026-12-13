@@ -121,7 +121,6 @@ namespace Regiments.XODoctrineAI
 
         internal static bool OnBeforeTryFormCombatSwarm(
             SkitterSwarmOrganizer organizer,
-            ref int freeRoachCount,
             ref int maxRoachCount)
         {
             if (organizer == null || !TryGetActiveDoctrineForSkitter(organizer.skitter, out DoctrineProfileConfig cfg))
@@ -141,7 +140,6 @@ namespace Regiments.XODoctrineAI
                 }
             }
 
-            freeRoachCount = readyCombatRoaches;
             int skitterKey = organizer.skitter.GetInstanceID();
 
             if (readyCombatRoaches <= 0)
@@ -656,11 +654,10 @@ namespace Regiments.XODoctrineAI
     {
         private static bool Prefix(
             SkitterSwarmOrganizer __instance,
-            ref int freeRoachCount,
             ref int maxRoachCount,
             ref bool __result)
         {
-            if (!SkitterDoctrinePatches.OnBeforeTryFormCombatSwarm(__instance, ref freeRoachCount, ref maxRoachCount))
+            if (!SkitterDoctrinePatches.OnBeforeTryFormCombatSwarm(__instance, ref maxRoachCount))
             {
                 __result = false;
                 return false;

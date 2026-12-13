@@ -152,6 +152,37 @@ namespace Regiments.XODoctrineAI
     }
 
     /// <summary>
+    /// Per-enemy engagement metrics between a screened friendly platoon and a single player-spotted enemy contact.
+    /// Computed fresh per enemy because friendly AP and viable range depend on each specific enemy's target type
+    /// (e.g., small-arms/HE vs. infantry versus ATGM/APFSDS vs. main battle tanks).
+    /// </summary>
+    internal readonly struct SpottedEnemyEngagementSample
+    {
+        public Float2 EnemyPos { get; }
+        public int EnemyApVsMe { get; }
+        public float EnemyRangeVsMe { get; }
+        public int MyApVsEnemy { get; }
+        public float MyRangeVsEnemy { get; }
+        public bool HasDirectLos { get; }
+
+        public SpottedEnemyEngagementSample(
+            Float2 enemyPos,
+            int enemyApVsMe,
+            float enemyRangeVsMe,
+            int myApVsEnemy,
+            float myRangeVsEnemy,
+            bool hasDirectLos)
+        {
+            EnemyPos = enemyPos;
+            EnemyApVsMe = enemyApVsMe;
+            EnemyRangeVsMe = enemyRangeVsMe;
+            MyApVsEnemy = myApVsEnemy;
+            MyRangeVsEnemy = myRangeVsEnemy;
+            HasDirectLos = hasDirectLos;
+        }
+    }
+
+    /// <summary>
     /// Immutable decision emitted by <see cref="FlankScreenSopBrain.EvaluatePlatoon"/>.
     /// </summary>
     internal readonly struct SopDecision
@@ -403,6 +434,65 @@ namespace Regiments.XODoctrineAI
                 ? snap.ForwardDir.Normalized()
                 : SopPlatoonState.NormalizeOrDefaultNorth(fallbackForwardDir);
             return -forward;
+        }
+
+        /// <summary>
+        /// Evaluates whether a single player-spotted enemy contact outguns or exposes a screened friendly platoon,
+        /// using strictly per-enemy friendly AP (<paramref name="sample"/>.<see cref="SpottedEnemyEngagementSample.MyApVsEnemy"/>)
+        /// and per-enemy viable range (<paramref name="sample"/>.<see cref="SpottedEnemyEngagementSample.MyRangeVsEnemy"/>).
+        /// </summary>
+        public static bool IsOutgunnedBySpottedEnemy(
+            Float2 myPos,
+            bool isFragileReconOrLight,
+            SpottedEnemyEngagementSample sample,
+            out float distanceSq)
+        {
+            Float2 delta = sample.EnemyPos - myPos;
+            distanceSq = delta.LengthSq;
+            float dist = delta.Length;
+
+            if (!sample.HasDirectLos || sample.EnemyRangeVsMe <= 50f || dist > sample.EnemyRangeVsMe)
+                return false;
+
+            bool outrangedByHeavyThreat = sample.EnemyApVsMe >= 12
+                && (sample.MyRangeVsEnemy + 150f < dist || sample.MyApVsEnemy + 4 < sample.EnemyApVsMe);
+            bool fragileScoutExposed = isFragileReconOrLight
+                && sample.EnemyApVsMe >= 6
+                && sample.MyApVsEnemy < sample.EnemyApVsMe;
+
+            return outrangedByHeavyThreat || fragileScoutExposed;
+        }
+
+        /// <summary>
+        /// Evaluates a list of player-spotted enemy contacts independently per enemy (never caching small-arms AP/range
+        /// from an infantry contact onto a subsequent armored contact) and selects the closest superior threat origin.
+        /// </summary>
+        public static bool TrySelectClosestSuperiorSpottedThreat(
+            Float2 myPos,
+            bool isFragileReconOrLight,
+            IReadOnlyList<SpottedEnemyEngagementSample> spottedSamples,
+            out Float2 threatOrigin)
+        {
+            threatOrigin = Float2.Zero;
+            if (spottedSamples == null || spottedSamples.Count == 0)
+                return false;
+
+            bool found = false;
+            float closestDistSq = float.PositiveInfinity;
+
+            for (int i = 0; i < spottedSamples.Count; i++)
+            {
+                SpottedEnemyEngagementSample sample = spottedSamples[i];
+                if (IsOutgunnedBySpottedEnemy(myPos, isFragileReconOrLight, sample, out float distSq)
+                    && distSq < closestDistSq)
+                {
+                    closestDistSq = distSq;
+                    threatOrigin = sample.EnemyPos;
+                    found = true;
+                }
+            }
+
+            return found;
         }
     }
 }
