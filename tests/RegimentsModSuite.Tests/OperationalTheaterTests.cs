@@ -300,6 +300,42 @@ namespace RegimentsModSuite.Tests
             }
         }
 
+        /// <summary>
+        /// Runtime hygiene regression test:
+        /// - Never bypass UnityEngine.Object lifetime checks with `(object)x != null` or `(object)x == null`.
+        /// - Review Focus #4: TheaterMapMenuUI strictly gates Tab to active ProcOpPhaseIntroPanel / ProcOpRegimentManagerPanel.
+        /// - TheaterPlugin emits startup SELF-CHECK PASS telemetry.
+        /// </summary>
+        public static void RuntimeFiles_NeverBypassUnityObjectLifetime_AndTabIsScopedToProcOpMenus()
+        {
+            string repoRoot = FindRepoRoot();
+            string modRoot = Path.Combine(repoRoot, "mods", "Regiments.OperationalTheater");
+            string[] runtimeFiles =
+            {
+                Path.Combine(modRoot, "TheaterPlugin.cs"),
+                Path.Combine(modRoot, "Runtime", "TheaterBattleBridge.cs"),
+                Path.Combine(modRoot, "Runtime", "TheaterMapMenuUI.cs")
+            };
+
+            foreach (string file in runtimeFiles)
+            {
+                AssertEx.True(File.Exists(file), $"Expected runtime file at {file}");
+                string text = File.ReadAllText(file);
+                AssertEx.False(
+                    text.Contains("(object)"),
+                    $"{Path.GetFileName(file)} must never cast UnityEngine.Object to (object) for null checks.");
+            }
+
+            string pluginText = File.ReadAllText(runtimeFiles[0]);
+            AssertEx.True(pluginText.Contains("SELF-CHECK PASS"), "TheaterPlugin.cs must emit SELF-CHECK PASS telemetry.");
+
+            string uiText = File.ReadAllText(runtimeFiles[2]);
+            AssertEx.True(uiText.Contains("ProcOpPhaseIntroPanel"), "TheaterMapMenuUI.cs must gate on ProcOpPhaseIntroPanel.");
+            AssertEx.True(uiText.Contains("ProcOpRegimentManagerPanel"), "TheaterMapMenuUI.cs must gate on ProcOpRegimentManagerPanel.");
+            AssertEx.True(uiText.Contains("isActiveAndEnabled"), "TheaterMapMenuUI.cs must check isActiveAndEnabled.");
+            AssertEx.True(uiText.Contains("IsInProcOpBattle"), "TheaterMapMenuUI.cs must block Tab/UI during 3D ProcOp battles.");
+        }
+
         private static string FindRepoRoot()
         {
             string dir = AppContext.BaseDirectory;

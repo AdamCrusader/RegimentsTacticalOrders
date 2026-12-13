@@ -94,6 +94,7 @@ namespace RegimentsModSuite.Tests
                 ("OperationalTheaterTests.ResolveBalancedBattleModifier_MultipleStrategicAdvantages_CapsToSingleModifierAndClamps80To120Percent", OperationalTheaterTests.ResolveBalancedBattleModifier_MultipleStrategicAdvantages_CapsToSingleModifierAndClamps80To120Percent),
                 ("OperationalTheaterTests.LoadOrCreate_NewRngSeedInOverwrittenSlot_CreatesFreshCampaignAndPreservesJsonRoundTrip", OperationalTheaterTests.LoadOrCreate_NewRngSeedInOverwrittenSlot_CreatesFreshCampaignAndPreservesJsonRoundTrip),
                 ("OperationalTheaterTests.CoreFiles_RemainPureSystemCSharp_WithZeroUnityOrThirdPartyDependencies", OperationalTheaterTests.CoreFiles_RemainPureSystemCSharp_WithZeroUnityOrThirdPartyDependencies),
+                ("OperationalTheaterTests.RuntimeFiles_NeverBypassUnityObjectLifetime_AndTabIsScopedToProcOpMenus", OperationalTheaterTests.RuntimeFiles_NeverBypassUnityObjectLifetime_AndTabIsScopedToProcOpMenus),
             };
 
             int passed = 0;

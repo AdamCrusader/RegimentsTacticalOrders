@@ -70,7 +70,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Mod suite unit tests failed." }
 
     # 4. Build Mod DLLs (without mutating live game folder)
-    Write-Host "[4/8] Building RegimentsTacticalOrders.dll, Regiments.BlackBoxTacView.dll, Regiments.RedStormRadioNet.dll, and Regiments.XODoctrineAI.dll (Release)..." -ForegroundColor Cyan
+    Write-Host "[4/8] Building all 5 Winds-of-Change Mod Suite DLLs (Release)..." -ForegroundColor Cyan
     & dotnet build (Join-Path $RepoRoot "RegimentsTacticalOrders.csproj") -c Release -p:DeployToGame=false --nologo -v quiet
     if ($LASTEXITCODE -ne 0) { throw "Mod DLL build failed." }
 
@@ -112,6 +112,18 @@ try {
 
     $XoDoctrineDllPath = Join-Path $RepoRoot "mods\Regiments.XODoctrineAI\bin\Release\net472\Regiments.XODoctrineAI.dll"
     if (-not (Test-Path $XoDoctrineDllPath)) { throw "Compiled XODoctrineAI DLL not found at $XoDoctrineDllPath" }
+
+    $TheaterCsproj = Join-Path $RepoRoot "mods\Regiments.OperationalTheater\Regiments.OperationalTheater.csproj"
+    [xml]$otXml = Get-Content $TheaterCsproj
+    $otVerNode = $otXml.Project.PropertyGroup.Version | Select-Object -First 1
+    $TheaterVersion = if ($otVerNode -is [System.Xml.XmlElement]) { $otVerNode.InnerText.Trim() } else { ([string]$otVerNode).Trim() }
+    if ([string]::IsNullOrWhiteSpace($TheaterVersion)) { $TheaterVersion = "1.0.0" }
+
+    & dotnet build $TheaterCsproj -c Release -p:DeployToGame=false --nologo -v quiet
+    if ($LASTEXITCODE -ne 0) { throw "Regiments.OperationalTheater.dll build failed." }
+
+    $TheaterDllPath = Join-Path $RepoRoot "mods\Regiments.OperationalTheater\bin\Release\net472\Regiments.OperationalTheater.dll"
+    if (-not (Test-Path $TheaterDllPath)) { throw "Compiled OperationalTheater DLL not found at $TheaterDllPath" }
 
     # Helper: write POSIX forward-slash zip archives (Windows + Steam Deck / Linux compatible)
     function New-NormalizedZip {
@@ -234,6 +246,8 @@ try {
     $RnPluginOnlyStage = Join-Path $StageRoot "rn_pluginonly"
     $XoAllInOneStage = Join-Path $StageRoot "xo_allinone"
     $XoPluginOnlyStage = Join-Path $StageRoot "xo_pluginonly"
+    $OtAllInOneStage = Join-Path $StageRoot "ot_allinone"
+    $OtPluginOnlyStage = Join-Path $StageRoot "ot_pluginonly"
 
     $ReleaseDir = Join-Path $RepoRoot "Release"
     New-Item -ItemType Directory -Force -Path $ReleaseDir | Out-Null
@@ -245,6 +259,7 @@ try {
         [System.IO.Compression.ZipFile]::ExtractToDirectory($VendorZip, $BbAllInOneStage)
         [System.IO.Compression.ZipFile]::ExtractToDirectory($VendorZip, $RnAllInOneStage)
         [System.IO.Compression.ZipFile]::ExtractToDirectory($VendorZip, $XoAllInOneStage)
+        [System.IO.Compression.ZipFile]::ExtractToDirectory($VendorZip, $OtAllInOneStage)
 
         foreach ($dir in @($PayloadStage, $AllInOneStage, $PluginOnlyStage)) {
             $pDir = Join-Path $dir "BepInEx\plugins"
@@ -270,12 +285,18 @@ try {
             Copy-Item -Path $XoDoctrineDllPath -Destination (Join-Path $pDir "Regiments.XODoctrineAI.dll") -Force
         }
 
+        foreach ($dir in @($OtAllInOneStage, $OtPluginOnlyStage)) {
+            $pDir = Join-Path $dir "BepInEx\plugins"
+            New-Item -ItemType Directory -Force -Path $pDir | Out-Null
+            Copy-Item -Path $TheaterDllPath -Destination (Join-Path $pDir "Regiments.OperationalTheater.dll") -Force
+        }
+
         # Embedded payload gets license beside plugin DLL
         Copy-Item -Path (Join-Path $RepoRoot "THIRD_PARTY_LICENSES.txt") `
                   -Destination (Join-Path $PayloadStage "BepInEx\plugins\RegimentsTacticalOrders.THIRD_PARTY_LICENSES.txt") -Force
 
         # Zip distributions get README.md, LICENSE, and THIRD_PARTY_LICENSES.txt at archive root
-        foreach ($zipStage in @($AllInOneStage, $PluginOnlyStage, $BbAllInOneStage, $BbPluginOnlyStage, $RnAllInOneStage, $RnPluginOnlyStage, $XoAllInOneStage, $XoPluginOnlyStage)) {
+        foreach ($zipStage in @($AllInOneStage, $PluginOnlyStage, $BbAllInOneStage, $BbPluginOnlyStage, $RnAllInOneStage, $RnPluginOnlyStage, $XoAllInOneStage, $XoPluginOnlyStage, $OtAllInOneStage, $OtPluginOnlyStage)) {
             Copy-Item -Path (Join-Path $RepoRoot "README.md") -Destination (Join-Path $zipStage "README.md") -Force
             Copy-Item -Path (Join-Path $RepoRoot "LICENSE") -Destination (Join-Path $zipStage "LICENSE.txt") -Force
             Copy-Item -Path (Join-Path $RepoRoot "THIRD_PARTY_LICENSES.txt") -Destination (Join-Path $zipStage "THIRD_PARTY_LICENSES.txt") -Force
@@ -298,6 +319,8 @@ try {
         $RnPluginOnlyZip = Join-Path $ReleaseDir "RegimentsRedStormRadioNet_v${RadioNetVersion}_PluginOnly.zip"
         $XoAllInOneZip = Join-Path $ReleaseDir "RegimentsXODoctrineAI_v${XoDoctrineVersion}_AllInOne.zip"
         $XoPluginOnlyZip = Join-Path $ReleaseDir "RegimentsXODoctrineAI_v${XoDoctrineVersion}_PluginOnly.zip"
+        $OtAllInOneZip = Join-Path $ReleaseDir "RegimentsOperationalTheater_v${TheaterVersion}_AllInOne.zip"
+        $OtPluginOnlyZip = Join-Path $ReleaseDir "RegimentsOperationalTheater_v${TheaterVersion}_PluginOnly.zip"
 
         New-NormalizedZip -SourceDir $AllInOneStage -DestinationZip $AllInOneZip
         New-NormalizedZip -SourceDir $PluginOnlyStage -DestinationZip $PluginOnlyZip
@@ -307,6 +330,8 @@ try {
         New-NormalizedZip -SourceDir $RnPluginOnlyStage -DestinationZip $RnPluginOnlyZip
         New-NormalizedZip -SourceDir $XoAllInOneStage -DestinationZip $XoAllInOneZip
         New-NormalizedZip -SourceDir $XoPluginOnlyStage -DestinationZip $XoPluginOnlyZip
+        New-NormalizedZip -SourceDir $OtAllInOneStage -DestinationZip $OtAllInOneZip
+        New-NormalizedZip -SourceDir $OtPluginOnlyStage -DestinationZip $OtPluginOnlyZip
 
         # 6. Build standalone Setup.exe with embedded payload.zip + custom icon
         Write-Host "[6/8] Building standalone Setup.exe (Option A)..." -ForegroundColor Cyan
@@ -333,7 +358,7 @@ try {
 
         # 7. Generate SHA256SUMS.txt & release_notes_v<Version>.md
         Write-Host "[7/8] Generating SHA256SUMS.txt and GitHub release notes..." -ForegroundColor Cyan
-        $Artifacts = @($SetupExe, $AllInOneZip, $PluginOnlyZip, $BbAllInOneZip, $BbPluginOnlyZip, $RnAllInOneZip, $RnPluginOnlyZip, $XoAllInOneZip, $XoPluginOnlyZip)
+        $Artifacts = @($SetupExe, $AllInOneZip, $PluginOnlyZip, $BbAllInOneZip, $BbPluginOnlyZip, $RnAllInOneZip, $RnPluginOnlyZip, $XoAllInOneZip, $XoPluginOnlyZip, $OtAllInOneZip, $OtPluginOnlyZip)
         $ShaLines = foreach ($art in $Artifacts) {
             $h = (Get-FileHash -Path $art -Algorithm SHA256).Hash.ToLowerInvariant()
             $n = Split-Path -Leaf $art
@@ -538,6 +563,24 @@ try {
                 }
             } finally {
                 $xoCheck.Dispose()
+            }
+        }
+
+        # Verify POSIX forward slashes and required entries in RegimentsOperationalTheater archives
+        foreach ($otZip in @($OtPluginOnlyZip, $OtAllInOneZip)) {
+            $otCheck = [System.IO.Compression.ZipFile]::OpenRead($otZip)
+            try {
+                $otEntries = @($otCheck.Entries | ForEach-Object { $_.FullName })
+                foreach ($backslashed in ($otEntries | Where-Object { $_ -match '\\' })) {
+                    throw "Found Windows backslash in zip entry '$backslashed' inside $(Split-Path -Leaf $otZip)."
+                }
+                foreach ($req in @("BepInEx/plugins/Regiments.OperationalTheater.dll", "README.md", "LICENSE.txt", "THIRD_PARTY_LICENSES.txt")) {
+                    if ($otEntries -notcontains $req) {
+                        throw "$(Split-Path -Leaf $otZip) is missing required entry: $req"
+                    }
+                }
+            } finally {
+                $otCheck.Dispose()
             }
         }
 

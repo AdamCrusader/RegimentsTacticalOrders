@@ -29,7 +29,7 @@ PLUGIN_LOG_ALIASES: dict[str, tuple[str, ...]] = {
     "regimentstacticalorders.dll": ("regiments tactical orders", "regimentstacticalorders"),
     "regiments.blackboxtacview.dll": ("blackbox", "tacview", "regiments.blackboxtacview"),
     "regiments.redstormradionet.dll": ("redstorm", "red storm", "radionet", "regiments.redstormradionet"),
-    "regiments.xodoctrineai.dll": ("xodoctrine", "xo doctrine", "regiments.xodoctrineai"),
+    "regiments.xodoctrineai.dll": ("xodoctrine", "xo doctrine", "regiments.xodoctrineai", "flank screen", "doctrine ai"),
     "regiments.operationaltheater.dll": ("operationaltheater", "operational theater", "regiments.operationaltheater"),
 }
 
