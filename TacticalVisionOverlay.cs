@@ -1294,7 +1294,10 @@ namespace RegimentsTacticalOrders
                 return;
 
             if (!CheckAndCaptureIfDirty(out bool needFullRebuild))
+            {
+                _lastScanFinishRealtime = Time.unscaledTime;
                 return;
+            }
 
             StartAsyncBackgroundRebuild(needFullRebuild, skipLosEval: false);
         }

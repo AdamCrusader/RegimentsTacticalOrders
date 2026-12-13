@@ -53,6 +53,7 @@ namespace RegimentsTacticalOrders
 
         public const float DefaultSnapCaptureRadiusMeters = 320f;
         public const float BacklightOffsetRadiusFraction = 0.65f;
+        public const float DeepBacklightOffsetRadiusFraction = 0.82f;
         public const float NonThermalSafetyMarginMeters = 90f;
         public const float StealthAvoidanceRotationDegrees = 40f;
 
@@ -273,7 +274,19 @@ namespace RegimentsTacticalOrders
                 return true;
             }
 
-            // All backlight angles risk illuminating a non-thermal friendly unit -> refuse snap so friendly stealth is never compromised
+            // 5. Close-range frontal contact fallback for large-radius (e.g. 900m) flares:
+            //    Step farther behind the enemy (0.82 * illumRadius, still well inside the lit pool < 1.0 * illumRadius)
+            //    so close-in frontal non-thermal troops stay >= (illumRadius + 90m) outside the flare pool.
+            //    Algebraically guaranteed never to bypass a rear scout (since 0.82 * R < R + 90m).
+            Float2 deepBacklightAim = enemyPos + awayDir * (DeepBacklightOffsetRadiusFraction * illumRadiusMeters);
+            if (IsSafeFromNonThermalFriendlies(deepBacklightAim, nonThermalFriendlies, nonThermalLimit, safeClearanceSq, out _))
+            {
+                snappedAimPos = deepBacklightAim;
+                status = eBacklightSnapStatus.SnappedPrimary;
+                return true;
+            }
+
+            // All backlight candidates risk illuminating a non-thermal friendly unit -> refuse snap so friendly stealth is never compromised
             snappedAimPos = cursorWorldPos;
             status = eBacklightSnapStatus.BlockedByFriendlyStealth;
             return false;

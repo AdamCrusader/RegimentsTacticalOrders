@@ -162,5 +162,98 @@ namespace RegimentsModSuite.Tests
             AssertEx.False(snappedCompromised, "Must refuse snap (return false) when +/-40 deg rotation still risks illuminating a non-thermal friendly scout.");
             AssertEx.Equal(cursorNearEnemy, unsnappedPos, "Rejected snap must leave aim position at original cursorWorldPos.");
         }
+
+        /// <summary>
+        /// Test Case 3 (Fix Round 1 — Real 900m IllumClusterController effective radius = 1000m * 0.9f):
+        /// Verifies unclamped 900m flare illumination radius enforces full 990m (900m + 90m) non-thermal stealth
+        /// clearance (preventing exposure in the 570m..900m band), rotates +/-40 deg around flank scouts, refuses
+        /// snap when a rear scout sits 665m behind primary center, and steps back to 0.82 * R (738m) on close-range
+        /// 320m frontal contacts so the enemy stays lit (< 900m) while frontal non-thermal troops stay >= 990m dark.
+        /// </summary>
+        public static void TrySnapBacklightFlareAim_Full900mIllumClusterRadius_Enforces990mStealthClearanceAndKeepsEnemyLit()
+        {
+            const float snapCaptureRadius = 320f;
+            const float illumRadius = 900f; // IllumClusterController.lightRadius (1000m) * IlluminationManager.lightRadiusFrac (0.9f)
+            const float safeClearance = 990f; // 900m + 90m
+
+            Float2 enemy = new Float2(1000f, 1000f);
+            Float2[] spottedEnemies = { enemy };
+            Float2 cursorNearEnemy = new Float2(1050f, 940f);
+
+            // 1. Standard 600m night engagement (observer at (1000, 400)):
+            //    Primary 0-deg offset = 0.65 * 900 = 585m -> (1000, 1585).
+            //    Observer distance = 1185m >= 990m (dark); enemy distance = 585m < 900m (lit).
+            Float2[] standardObserver = { new Float2(1000f, 400f) };
+            bool okStandard = NightIllumMath.TrySnapBacklightFlareAim(
+                cursorNearEnemy,
+                spottedEnemies,
+                standardObserver,
+                standardObserver,
+                snapCaptureRadius,
+                illumRadius,
+                out Float2 aimStandard);
+
+            AssertEx.True(okStandard, "600m frontal engagement with 900m flare must snap cleanly.");
+            AssertEx.Near(1000f, aimStandard.X, 1e-2f);
+            AssertEx.Near(1585f, aimStandard.Z, 1e-2f, "900m flare primary snap must sit 585m (0.65 * 900m) behind enemy.");
+            AssertEx.True(Float2.Distance(aimStandard, enemy) < illumRadius, "Enemy must sit inside 900m lit pool.");
+            AssertEx.True(Float2.Distance(aimStandard, standardObserver[0]) >= safeClearance, "Observer must sit >= 990m from flare center.");
+
+            // 2. Flank non-thermal scout in the 570m..900m danger zone (at (1680, 1900), 749.4m from primary (1000, 1585)):
+            //    Must NOT accept primary (749.4m < 990m would illuminate scout!), must rotate +40 deg to WNW rear
+            //    (~624.0, 1448.1) where scout is 1148.7m >= 990m away and enemy remains 585m < 900m lit.
+            Float2 flankScout750 = new Float2(1680f, 1900f);
+            Float2[] withFlankScout = { standardObserver[0], flankScout750 };
+            bool okFlank = NightIllumMath.TrySnapBacklightFlareAim(
+                cursorNearEnemy,
+                spottedEnemies,
+                standardObserver,
+                withFlankScout,
+                snapCaptureRadius,
+                illumRadius,
+                out Float2 aimFlankRotated);
+
+            AssertEx.True(okFlank, "900m flare must rotate 40 deg away from flank scout sitting 749m from primary center.");
+            AssertEx.True(
+                Float2.Distance(aimFlankRotated, flankScout750) >= safeClearance,
+                $"Rotated 900m flare must keep flank scout >= 990m clear, actual={Float2.Distance(aimFlankRotated, flankScout750):F1}m.");
+            AssertEx.True(Float2.Distance(aimFlankRotated, enemy) < illumRadius, "Enemy must remain inside rotated 900m flare pool.");
+
+            // 3. Rear non-thermal scout directly behind enemy in the 570m..900m danger zone (at (1000, 2250),
+            //    665m from primary (1000, 1585) and < 990m from all +/-40 deg / deep-offset candidates):
+            //    Must refuse snap (return false) so the scout is never lit up.
+            Float2 rearScout665 = new Float2(1000f, 2250f);
+            Float2[] withRearScout = { standardObserver[0], rearScout665 };
+            bool okRearBlocked = NightIllumMath.TrySnapBacklightFlareAim(
+                cursorNearEnemy,
+                spottedEnemies,
+                standardObserver,
+                withRearScout,
+                snapCaptureRadius,
+                illumRadius,
+                out Float2 aimRearBlocked);
+
+            AssertEx.False(okRearBlocked, "Must refuse 900m flare snap when rear scout sits 665m (< 990m) behind primary flare center.");
+            AssertEx.Equal(cursorNearEnemy, aimRearBlocked);
+
+            // 4. Close-range 320m frontal contact (non-thermal observer at (1000, 680), no rear scouts):
+            //    Primary 585m offset would be only 905m (< 990m) from frontal observer; deep-backlight fallback
+            //    (0.82 * 900m = 738m -> (1000, 1738)) keeps enemy lit (738m < 900m) and observer dark (1058m >= 990m).
+            Float2[] closeFrontalObserver = { new Float2(1000f, 680f) };
+            bool okCloseFrontal = NightIllumMath.TrySnapBacklightFlareAim(
+                cursorNearEnemy,
+                spottedEnemies,
+                closeFrontalObserver,
+                closeFrontalObserver,
+                snapCaptureRadius,
+                illumRadius,
+                out Float2 aimDeepBacklight);
+
+            AssertEx.True(okCloseFrontal, "Close-range 320m frontal engagement must succeed via deep-backlight offset.");
+            AssertEx.True(Float2.Distance(aimDeepBacklight, enemy) < illumRadius, "Enemy must remain inside 900m lit circle.");
+            AssertEx.True(
+                Float2.Distance(aimDeepBacklight, closeFrontalObserver[0]) >= safeClearance,
+                $"Frontal non-thermal observer must remain >= 990m outside flare center, actual={Float2.Distance(aimDeepBacklight, closeFrontalObserver[0]):F1}m.");
+        }
     }
 }

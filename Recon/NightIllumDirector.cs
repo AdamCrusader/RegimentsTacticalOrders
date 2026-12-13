@@ -11,6 +11,7 @@ using birdseye.Regiments.Atmospehrics;
 using birdseye.Regiments.Commanders;
 using birdseye.Regiments.GFX;
 using birdseye.Regiments.Platoons;
+using birdseye.Regiments.Projectiles;
 using birdseye.Regiments.TacAids;
 using birdseye.Regiments.UserActions;
 
@@ -34,7 +35,8 @@ namespace RegimentsTacticalOrders
         private const int MaxSnapPlatoons = 128;
         private const int PreviewRingSegments = 72;
         private const float ClearSkyFogBaseline = 0.08f;
-        private const float FallbackIllumRadiusMeters = 310f;
+        private const float DefaultIllumClusterEffectiveRadiusMeters = 1000f * IlluminationManager.lightRadiusFrac; // 900m
+        private const float MaxAllowedIllumRadiusMeters = 2500f;
 
         private struct CachedTacAidIllumInfo
         {
@@ -48,6 +50,19 @@ namespace RegimentsTacticalOrders
             AccessTools.Field(typeof(WeatherController), "thisData");
         private static readonly FieldInfo WeatherNextDataField =
             AccessTools.Field(typeof(WeatherController), "nextData");
+
+        private static readonly Type AbstractWarheadType =
+            AccessTools.TypeByName("birdseye.Regiments.Projectiles.Warheads.AbstractWarhead");
+        private static readonly Type AirburstWarheadType =
+            AccessTools.TypeByName("birdseye.Regiments.Projectiles.Warheads.AirburstWarhead");
+        private static readonly FieldInfo WarheadHitEffectField =
+            AbstractWarheadType != null ? AccessTools.Field(AbstractWarheadType, "hitEffect") : null;
+        private static readonly FieldInfo WarheadAirHitEffectField =
+            AbstractWarheadType != null ? AccessTools.Field(AbstractWarheadType, "airHitEffect") : null;
+        private static readonly FieldInfo WarheadExtraEffectsField =
+            AbstractWarheadType != null ? AccessTools.Field(AbstractWarheadType, "extraEffects") : null;
+        private static readonly FieldInfo AirburstEffectField =
+            AirburstWarheadType != null ? AccessTools.Field(AirburstWarheadType, "airburstEffect") : null;
 
         private static int _environmentEpoch = 1;
         private static bool _sceneNightTogglerObserved;
@@ -625,7 +640,7 @@ namespace RegimentsTacticalOrders
         private bool TryGetActiveIllumPlacementParameters(out TacAidParametersBase parms, out float illumRadiusMeters)
         {
             parms = null;
-            illumRadiusMeters = FallbackIllumRadiusMeters;
+            illumRadiusMeters = DefaultIllumClusterEffectiveRadiusMeters;
 
             var buyCua = InputStateController.active?.currentContext as BuyTacAidUserAction
                       ?? BuyTacAidUserAction.instance;
@@ -661,7 +676,7 @@ namespace RegimentsTacticalOrders
 
         internal bool TryGetIlluminationTacAidRadius(TacAidParametersBase parms, out float illumRadiusMeters)
         {
-            illumRadiusMeters = FallbackIllumRadiusMeters;
+            illumRadiusMeters = DefaultIllumClusterEffectiveRadiusMeters;
             if ((object)parms == null)
                 return false;
 
@@ -675,24 +690,43 @@ namespace RegimentsTacticalOrders
             bool isIllum = (parms.AIFlags & TacAidParametersBase.eTA_AIFlags.Illum) != 0;
             float resolvedRadius = 0f;
 
-            IllumClusterController cluster = null;
-            if ((object)parms.targetPrefab != null)
-                cluster = parms.targetPrefab.GetComponentInChildren<IllumClusterController>(true);
+            IllumClusterController cluster = FindIllumClusterOnPrefabOrProjectile(parms.targetPrefab);
 
-            if ((object)cluster == null && parms is SensorTacAidParameters sensorParms && (object)sensorParms.effectPrefab != null)
-                cluster = sensorParms.effectPrefab.GetComponentInChildren<IllumClusterController>(true);
+            if ((object)cluster == null && parms is SensorTacAidParameters sensorParms)
+                cluster = FindIllumClusterOnPrefabOrProjectile(sensorParms.effectPrefab);
+
+            if ((object)cluster == null && parms is AffectTacAidParameters affectParms)
+                cluster = FindIllumClusterOnPrefabOrProjectile(affectParms.buffEffectPrefab);
 
             if ((object)cluster == null && parms is ArtyTacAidParameters artyParms && artyParms.projectileRecords != null)
             {
                 for (int i = 0; i < artyParms.projectileRecords.Count; i++)
                 {
                     var rec = artyParms.projectileRecords[i];
-                    if (rec != null && (object)rec.projectileToSpawn != null)
-                    {
-                        cluster = rec.projectileToSpawn.GetComponentInChildren<IllumClusterController>(true);
-                        if ((object)cluster != null)
-                            break;
-                    }
+                    if (rec == null || (object)rec.projectileToSpawn == null)
+                        continue;
+
+                    cluster = FindIllumClusterOnPrefabOrProjectile(rec.projectileToSpawn);
+                    if ((object)cluster != null)
+                        break;
+                }
+            }
+
+            if ((object)cluster == null
+                && parms is AirStrikeTacAidParameters airParms
+                && (object)airParms.airPackage != null
+                && airParms.airPackage.weapons != null)
+            {
+                var weapons = airParms.airPackage.weapons;
+                for (int i = 0; i < weapons.Count; i++)
+                {
+                    var w = weapons[i];
+                    if (w == null || (object)w.projectilePrefab == null)
+                        continue;
+
+                    cluster = FindIllumClusterOnPrefabOrProjectile(w.projectilePrefab);
+                    if ((object)cluster != null)
+                        break;
                 }
             }
 
@@ -718,22 +752,106 @@ namespace RegimentsTacticalOrders
             if (isIllum && resolvedRadius <= 25f)
             {
                 float visArea = parms.visualArea;
-                resolvedRadius = visArea > 90f ? visArea : FallbackIllumRadiusMeters;
+                resolvedRadius = visArea > 90f ? visArea : DefaultIllumClusterEffectiveRadiusMeters;
             }
 
-            float clampedSnapRadius = resolvedRadius > 25f
-                ? Mathf.Clamp(resolvedRadius, 220f, 480f)
-                : FallbackIllumRadiusMeters;
+            float unclampedSnapRadius = resolvedRadius > 25f
+                ? Mathf.Clamp(resolvedRadius, 100f, MaxAllowedIllumRadiusMeters)
+                : DefaultIllumClusterEffectiveRadiusMeters;
 
             var info = new CachedTacAidIllumInfo
             {
                 isIllum = isIllum,
-                illumRadiusMeters = clampedSnapRadius
+                illumRadiusMeters = unclampedSnapRadius
             };
             _tacAidInfoCache[id] = info;
 
             illumRadiusMeters = info.illumRadiusMeters;
             return info.isIllum;
+        }
+
+        private static IllumClusterController FindIllumClusterOnPrefabOrProjectile(GameObject prefab)
+        {
+            if ((object)prefab == null)
+                return null;
+
+            IllumClusterController direct = prefab.GetComponentInChildren<IllumClusterController>(true);
+            if ((object)direct != null)
+                return direct;
+
+            ProjectileWarheads[] warheadModules = prefab.GetComponentsInChildren<ProjectileWarheads>(true);
+            if (warheadModules == null || warheadModules.Length == 0)
+                return null;
+
+            for (int i = 0; i < warheadModules.Length; i++)
+            {
+                ProjectileWarheads pwm = warheadModules[i];
+                if ((object)pwm == null)
+                    continue;
+
+                IllumClusterController found = FindIllumClusterOnWarheadAsset(pwm.hardWarhead)
+                                            ?? FindIllumClusterOnWarheadAsset(pwm.softWarhead);
+                if ((object)found != null)
+                    return found;
+
+                if (pwm.warheadsAsList != null)
+                {
+                    for (int w = 0; w < pwm.warheadsAsList.Count; w++)
+                    {
+                        found = FindIllumClusterOnWarheadAsset(pwm.warheadsAsList[w]);
+                        if ((object)found != null)
+                            return found;
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        private static IllumClusterController FindIllumClusterOnWarheadAsset(object warheadAsset)
+        {
+            if (warheadAsset == null)
+                return null;
+
+            if (WarheadHitEffectField?.GetValue(warheadAsset) is GameObject hitFx && (object)hitFx != null)
+            {
+                var c = hitFx.GetComponentInChildren<IllumClusterController>(true);
+                if ((object)c != null)
+                    return c;
+            }
+
+            if (WarheadAirHitEffectField?.GetValue(warheadAsset) is GameObject airHitFx && (object)airHitFx != null)
+            {
+                var c = airHitFx.GetComponentInChildren<IllumClusterController>(true);
+                if ((object)c != null)
+                    return c;
+            }
+
+            if (AirburstWarheadType != null
+                && AirburstWarheadType.IsInstanceOfType(warheadAsset)
+                && AirburstEffectField?.GetValue(warheadAsset) is GameObject airburstFx
+                && (object)airburstFx != null)
+            {
+                var c = airburstFx.GetComponentInChildren<IllumClusterController>(true);
+                if ((object)c != null)
+                    return c;
+            }
+
+            if (WarheadExtraEffectsField?.GetValue(warheadAsset) is List<GameObject> extras && extras != null)
+            {
+                for (int i = 0; i < extras.Count; i++)
+                {
+                    GameObject extraFx = extras[i];
+                    if ((object)extraFx == null)
+                        continue;
+
+                    var c = extraFx.GetComponentInChildren<IllumClusterController>(true);
+                    if ((object)c != null)
+                        return c;
+                }
+            }
+
+            return null;
         }
 
         private void OnGUI()
@@ -790,7 +908,8 @@ namespace RegimentsTacticalOrders
                             }
                             else if (_hasValidSnapThisFrame)
                             {
-                                int offsetMeters = Mathf.RoundToInt(NightIllumMath.BacklightOffsetRadiusFraction * _activeIllumRadiusThisFrame);
+                                int offsetMeters = Mathf.RoundToInt(
+                                    Vector3.Distance(_targetEnemyWorldThisFrame._XZ(), _snappedWorldThisFrame._XZ()));
                                 string angleTag = _snapStatusThisFrame == eBacklightSnapStatus.SnappedRotated
                                     ? $"±40° STEALTH-SAFE +{offsetMeters}m"
                                     : $"+{offsetMeters}m BEHIND CONTACT";
