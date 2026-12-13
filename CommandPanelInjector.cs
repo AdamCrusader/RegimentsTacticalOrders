@@ -107,6 +107,13 @@ namespace RegimentsTacticalOrders
 
     public class ShootAndScootButtonController : TacticalModButtonBase, IPointerClickHandler
     {
+        private enum eYContextMode
+        {
+            ShootAndScoot,
+            ArtilleryFireAndDisplace,
+            AaAmbush
+        }
+
         private const string ShootScootTooltip =
             "Shoot & Scoot\nAdvance to attack once (one volley), then reverse outside enemy range.\nRight-Click or Alt+Y (2+ units): Bounding Overwatch Leapfrog.";
         private const string ArtyDisplaceOnTooltip =
@@ -114,10 +121,41 @@ namespace RegimentsTacticalOrders
         private const string ArtyDisplaceOffTooltip =
             "Fire & Displace: OFF\nClick or press hotkey to enable automatic post-salvo counter-battery displacement for selected artillery.";
 
+        private static readonly HashSet<ShootAndScootButtonController> ActiveHudInstances =
+            new HashSet<ShootAndScootButtonController>();
+
+        internal static bool IsAnyActiveInHud
+        {
+            get
+            {
+                if (ActiveHudInstances.Count == 0)
+                    return false;
+                foreach (var inst in ActiveHudInstances)
+                {
+                    if (inst != null && inst.isActiveAndEnabled)
+                        return true;
+                }
+                return false;
+            }
+        }
+
         private CmdButtonTooltipCaller _tooltipCaller;
-        private bool _lastWasArtyMode;
-        private bool _lastArtyEnabled;
+        private eYContextMode _lastMode;
+        private bool _lastModeEnabled;
+        private int _lastAaPct = -1;
         private bool _initializedVisualMode;
+
+        protected override void OnEnable()
+        {
+            base.OnEnable();
+            ActiveHudInstances.Add(this);
+        }
+
+        protected override void OnDisable()
+        {
+            ActiveHudInstances.Remove(this);
+            base.OnDisable();
+        }
 
         public void OnPointerClick(PointerEventData eventData)
         {
@@ -125,6 +163,7 @@ namespace RegimentsTacticalOrders
                 && eventData.button == PointerEventData.InputButton.Right
                 && IsValid()
                 && !FireAndDisplaceManager.IsCurrentSelectionPureIndirectArtillery()
+                && !AaAmbushController.IsCurrentSelectionPureDedicatedAa()
                 && BoundingOverwatchCoordinator.CanActivateForCurrentSelection()
                 && InputStateController.active != null
                 && BoundingOverwatchUserAction.instance != null)
@@ -151,21 +190,53 @@ namespace RegimentsTacticalOrders
 
         private void RefreshContextualVisuals(bool force)
         {
-            bool artyMode = FireAndDisplaceManager.IsCurrentSelectionPureIndirectArtillery();
-            bool artyEnabled = artyMode && FireAndDisplaceManager.IsAnySelectedBatteryEnabled();
+            eYContextMode mode;
+            bool modeEnabled = false;
+            int aaPct = AaAmbushController.GetConfiguredEngagePercentInt();
 
-            if (!force && _initializedVisualMode && artyMode == _lastWasArtyMode && artyEnabled == _lastArtyEnabled)
+            if (FireAndDisplaceManager.IsCurrentSelectionPureIndirectArtillery())
+            {
+                mode = eYContextMode.ArtilleryFireAndDisplace;
+                modeEnabled = FireAndDisplaceManager.IsAnySelectedBatteryEnabled();
+            }
+            else if (AaAmbushController.IsCurrentSelectionPureDedicatedAa())
+            {
+                mode = eYContextMode.AaAmbush;
+                modeEnabled = AaAmbushController.IsAnySelectedAaAmbushEnabled();
+            }
+            else
+            {
+                mode = eYContextMode.ShootAndScoot;
+            }
+
+            if (!force
+                && _initializedVisualMode
+                && mode == _lastMode
+                && modeEnabled == _lastModeEnabled
+                && (mode != eYContextMode.AaAmbush || aaPct == _lastAaPct))
+            {
                 return;
+            }
 
             _initializedVisualMode = true;
-            _lastWasArtyMode = artyMode;
-            _lastArtyEnabled = artyEnabled;
+            _lastMode = mode;
+            _lastModeEnabled = modeEnabled;
+            _lastAaPct = aaPct;
 
             if (icon != null)
             {
-                icon.sprite = artyMode
-                    ? TacticalIconFactory.GetFireAndDisplaceSprite()
-                    : TacticalIconFactory.GetShootScootSprite();
+                switch (mode)
+                {
+                    case eYContextMode.ArtilleryFireAndDisplace:
+                        icon.sprite = TacticalIconFactory.GetFireAndDisplaceSprite();
+                        break;
+                    case eYContextMode.AaAmbush:
+                        icon.sprite = TacticalIconFactory.GetAaAmbushSprite();
+                        break;
+                    default:
+                        icon.sprite = TacticalIconFactory.GetShootScootSprite();
+                        break;
+                }
             }
 
             if (_tooltipCaller == null)
@@ -173,21 +244,38 @@ namespace RegimentsTacticalOrders
 
             if (_tooltipCaller != null)
             {
-                _tooltipCaller.text = artyMode
-                    ? (artyEnabled ? ArtyDisplaceOnTooltip : ArtyDisplaceOffTooltip)
-                    : ShootScootTooltip;
+                switch (mode)
+                {
+                    case eYContextMode.ArtilleryFireAndDisplace:
+                        _tooltipCaller.text = modeEnabled ? ArtyDisplaceOnTooltip : ArtyDisplaceOffTooltip;
+                        break;
+                    case eYContextMode.AaAmbush:
+                        _tooltipCaller.text = modeEnabled
+                            ? $"AA AMBUSH {aaPct}%: ON\nHolds fire until spotted hostile aircraft or helicopters enter <= {aaPct}% no-escape WEZ (or ground enemies close within 900m), preventing max-range suppression aborts."
+                            : $"AA AMBUSH {aaPct}%: OFF\nClick or press hotkey to arm {aaPct}% No-Escape AA Ambush discipline on selected dedicated AA batteries.";
+                        break;
+                    default:
+                        _tooltipCaller.text = ShootScootTooltip;
+                        break;
+                }
             }
         }
 
         protected override bool IsValidPlatoon(PlatoonCore plt)
         {
-            if (plt.isNotNull() && !plt.parameters.isStatic && !plt.parameters.isSupply)
+            if (plt.isNotNull() && !plt.parameters.isSupply)
             {
-                if (FireAndDisplaceManager.IsPureIndirectArtilleryPlatoon(plt))
+                if (AaAmbushController.IsDedicatedAaPlatoon(plt))
                     return true;
 
-                if (!plt.parameters.isHeavyArtillery)
-                    return plt.weapons.weaponSystems.Count != 0;
+                if (!plt.parameters.isStatic)
+                {
+                    if (FireAndDisplaceManager.IsPureIndirectArtilleryPlatoon(plt))
+                        return true;
+
+                    if (!plt.parameters.isHeavyArtillery)
+                        return plt.weapons.weaponSystems.Count != 0;
+                }
             }
             return false;
         }
@@ -196,6 +284,9 @@ namespace RegimentsTacticalOrders
         {
             if (FireAndDisplaceManager.IsCurrentSelectionPureIndirectArtillery())
                 return FireAndDisplaceManager.IsAnySelectedBatteryEnabled();
+
+            if (AaAmbushController.IsCurrentSelectionPureDedicatedAa())
+                return AaAmbushController.IsAnySelectedAaAmbushEnabled();
 
             var ua = ShootAndScootUserAction.PeekInstance;
             if (ua != null && ua.hasContext)
@@ -473,6 +564,7 @@ namespace RegimentsTacticalOrders
         private static Sprite _spotPullBackSprite;
         private static Sprite _shootScootSprite;
         private static Sprite _fireDisplaceSprite;
+        private static Sprite _aaAmbushSprite;
         private static Sprite _visionOverlaySprite;
         private static Sprite _settingsGearSprite;
         private static Sprite _maskedMoveSprite;
@@ -499,6 +591,13 @@ namespace RegimentsTacticalOrders
             if (_fireDisplaceSprite == null)
                 _fireDisplaceSprite = CreateFireAndDisplaceSprite();
             return _fireDisplaceSprite;
+        }
+
+        public static Sprite GetAaAmbushSprite()
+        {
+            if (_aaAmbushSprite == null)
+                _aaAmbushSprite = CreateAaAmbushSprite();
+            return _aaAmbushSprite;
         }
 
         public static Sprite GetVisionOverlaySprite()
@@ -724,6 +823,51 @@ namespace RegimentsTacticalOrders
 
             // Displacement arrow below
             DrawSleekReverseArrow(tex, stroke);
+
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+        }
+
+        private static Sprite CreateAaAmbushSprite()
+        {
+            const int size = 128;
+            const float stroke = 2.8f;
+            var tex = NewTex(size);
+
+            const float cx = 64f;
+            const float cy = 64f;
+
+            // Segmented outer max-range radar envelope (100% range reference)
+            const float outerR = 37f;
+            int[] segStartsDeg = { 16, 106, 196, 286 };
+            for (int s = 0; s < segStartsDeg.Length; s++)
+            {
+                Vector2 prev = Vector2.zero;
+                const int arcSteps = 12;
+                for (int i = 0; i <= arcSteps; i++)
+                {
+                    float ang = (segStartsDeg[s] + (58f * i / arcSteps)) * Mathf.Deg2Rad;
+                    Vector2 pt = new Vector2(cx + Mathf.Cos(ang) * outerR, cy + Mathf.Sin(ang) * outerR);
+                    if (i > 0)
+                        DrawAALine(tex, prev, pt, 2.2f);
+                    prev = pt;
+                }
+            }
+
+            // Solid inner 78% No-Escape WEZ ring
+            DrawAARing(tex, cx, cy, 24.5f, stroke);
+
+            // Four SHORAD rangefinder crosshair ticks bridging outer & inner WEZ rings
+            DrawAALine(tex, new Vector2(cx, cy + 16f), new Vector2(cx, cy + 43f), stroke);
+            DrawAALine(tex, new Vector2(cx, cy - 43f), new Vector2(cx, cy - 16f), stroke);
+            DrawAALine(tex, new Vector2(cx - 43f, cy), new Vector2(cx - 16f, cy), stroke);
+            DrawAALine(tex, new Vector2(cx + 16f, cy), new Vector2(cx + 43f, cy), stroke);
+
+            // Swept-wing jet silhouette locked inside the 78% WEZ pipper
+            DrawAALine(tex, new Vector2(cx - 9f, cy - 5f), new Vector2(cx + 8f, cy + 7f), 2.5f);
+            DrawAALine(tex, new Vector2(cx - 10f, cy + 4f), new Vector2(cx + 3f, cy + 2f), 2.4f);
+            DrawAALine(tex, new Vector2(cx + 2f, cy - 8f), new Vector2(cx + 3f, cy + 2f), 2.4f);
+            DrawAADisc(tex, cx, cy, 2.3f);
 
             tex.Apply();
             return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
@@ -1007,6 +1151,7 @@ namespace RegimentsTacticalOrders
             _ = TacticalVisionOverlay.EnsureInstance();
             _ = TacticalTimeController.EnsureInstance();
             _ = FireAndDisplaceManager.EnsureInstance();
+            _ = AaAmbushController.EnsureInstance();
             _ = EnemyThreatInspector.EnsureInstance();
             _ = TacticalThreatGridView.EnsureInstance();
             _ = RefitRotationManager.EnsureInstance();
@@ -1285,6 +1430,10 @@ namespace RegimentsTacticalOrders
                             if (FireAndDisplaceManager.IsCurrentSelectionPureIndirectArtillery())
                             {
                                 FireAndDisplaceManager.ToggleForCurrentSelection();
+                            }
+                            else if (AaAmbushController.IsCurrentSelectionPureDedicatedAa())
+                            {
+                                AaAmbushController.ToggleForCurrentSelection();
                             }
                             else if (InputStateController.active != null && ShootAndScootUserAction.instance != null)
                             {

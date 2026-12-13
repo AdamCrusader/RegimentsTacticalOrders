@@ -467,6 +467,7 @@ namespace RegimentsTacticalOrders
             TacticalEventBus.EnsureInitialized();
             _ = ConvoySpacingManager.EnsureInstance();
             _ = NightIllumDirector.EnsureInstance();
+            _ = AaAmbushController.EnsureInstance();
 
             _harmony = new Harmony(PluginGuid);
             _harmony.PatchAll();
