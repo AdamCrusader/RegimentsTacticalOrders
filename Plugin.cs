@@ -90,6 +90,7 @@ namespace RegimentsTacticalOrders
         // v3.0.0 AirLand Battle & Designer's Cut (Air-Assault NOE, Convoy Drill, Backlight Snap, SHORAD WEZ Ambush)
         public static ConfigEntry<KeyCode> AirAssaultHotkey { get; private set; }
         public static ConfigEntry<KeyCode> ConvoyDrillHotkey { get; private set; }
+        public static ConfigEntry<bool> EnableConvoySpacing { get; private set; }
         public static ConfigEntry<KeyCode> BacklightSnapHotkey { get; private set; }
         public static ConfigEntry<float> AaAmbushEngageFraction { get; private set; }
 
@@ -432,6 +433,12 @@ namespace RegimentsTacticalOrders
                 KeyCode.Semicolon,
                 "Hotkey (;) to issue Multi-Platoon Road-March Convoy & Contact Battle-Drill.");
 
+            EnableConvoySpacing = Config.Bind(
+                "SmartOrders",
+                "EnableConvoySpacing",
+                true,
+                "Enable Multi-Platoon 300m Road-March Convoy Spacing & Under-Actual-Fire Road Scatter (;).");
+
             BacklightSnapHotkey = Config.Bind(
                 "Hotkeys",
                 "ReverseSlopeBacklightSnapKey",
@@ -451,6 +458,7 @@ namespace RegimentsTacticalOrders
                 "Log detailed state transitions and performance telemetry for tactical orders to BepInEx/LogOutput.log.");
 
             TacticalEventBus.EnsureInitialized();
+            _ = ConvoySpacingManager.EnsureInstance();
 
             _harmony = new Harmony(PluginGuid);
             _harmony.PatchAll();

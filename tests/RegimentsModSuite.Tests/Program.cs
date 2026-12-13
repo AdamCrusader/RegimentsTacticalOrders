@@ -58,6 +58,10 @@ namespace RegimentsModSuite.Tests
                 ("AirAssaultSolverTests.EvaluateMidFlightHotAbort_SuppressionAtOrAbove45Percent_EmergencyDropsIfWalkableNearObjectiveElseReverses", AirAssaultSolverTests.EvaluateMidFlightHotAbort_SuppressionAtOrAbove45Percent_EmergencyDropsIfWalkableNearObjectiveElseReverses),
                 ("AirAssaultSolverTests.SolvePlan_SmokeEtaNearObjective_SynchronizesPreHoldSeconds", AirAssaultSolverTests.SolvePlan_SmokeEtaNearObjective_SynchronizesPreHoldSeconds),
                 ("AirAssaultSolverTests.SolvePlan_UnthreatenedHighRidge_PreservesValleyNoeDetourDuringStringPulling", AirAssaultSolverTests.SolvePlan_UnthreatenedHighRidge_PreservesValleyNoeDetourDuringStringPulling),
+                ("ConvoyDrillSolverTests.ComputeConvoyTrailPositions_PlacesFollowersAtExact300mArcLengthIntervals", ConvoyDrillSolverTests.ComputeConvoyTrailPositions_PlacesFollowersAtExact300mArcLengthIntervals),
+                ("ConvoyDrillSolverTests.ShouldTriggerUnderFireScatter_IgnoresPassiveEnemySpotting_TriggersOnlyOnActualFireOrDamage", ConvoyDrillSolverTests.ShouldTriggerUnderFireScatter_IgnoresPassiveEnemySpotting_TriggersOnlyOnActualFireOrDamage),
+                ("ConvoyDrillSolverTests.ComputeLateralScatterSlots_AlternatesLeftRightPerpendicularToThreatBearing", ConvoyDrillSolverTests.ComputeLateralScatterSlots_AlternatesLeftRightPerpendicularToThreatBearing),
+                ("ConvoyDrillSolverTests.BreadcrumbAppendAndSpeedPacing_Records25mStepsAndPreventsAccordionBunching", ConvoyDrillSolverTests.BreadcrumbAppendAndSpeedPacing_Records25mStepsAndPreventsAccordionBunching),
             };
 
             int passed = 0;
