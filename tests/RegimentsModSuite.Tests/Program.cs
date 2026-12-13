@@ -85,6 +85,9 @@ namespace RegimentsModSuite.Tests
                 ("XoDoctrineAiTests.HandleOrderIssued_ManualPlayerOrder_DetachesImmediately", XoDoctrineAiTests.HandleOrderIssued_ManualPlayerOrder_DetachesImmediately),
                 ("XoDoctrineAiTests.EvaluatePlatoon_AtgmHitOutsideCapZone_PopsSmokeAndReverses180mAwayFromThreat_AndUpdatesAnchorSoItNeverWalksBackIntoKillZone", XoDoctrineAiTests.EvaluatePlatoon_AtgmHitOutsideCapZone_PopsSmokeAndReverses180mAwayFromThreat_AndUpdatesAnchorSoItNeverWalksBackIntoKillZone),
                 ("XoDoctrineAiTests.EvaluatePlatoon_SoleCapZoneHolderAbove25PercentHealth_PopsSmokeInPlaceWithoutSurrenderingZone", XoDoctrineAiTests.EvaluatePlatoon_SoleCapZoneHolderAbove25PercentHealth_PopsSmokeInPlaceWithoutSurrenderingZone),
+                ("XoDoctrineAiTests.ComputeRollingBarrageAim_Keeps140mSafetyMarginAheadOfProjectedFriendlySwarm", XoDoctrineAiTests.ComputeRollingBarrageAim_Keeps140mSafetyMarginAheadOfProjectedFriendlySwarm),
+                ("XoDoctrineAiTests.ShouldHoldPiecemealSwarmForSecondEchelon_StagesMassUntilThresholdOr35sTimeout", XoDoctrineAiTests.ShouldHoldPiecemealSwarmForSecondEchelon_StagesMassUntilThresholdOr35sTimeout),
+                ("XoDoctrineAiTests.SelectHeliborneRaidCorridor_SkirtsKnownPlayerAaBubblesAlongOpenFlank_AndRespectsFogOfWar", XoDoctrineAiTests.SelectHeliborneRaidCorridor_SkirtsKnownPlayerAaBubblesAlongOpenFlank_AndRespectsFogOfWar),
             };
 
             int passed = 0;

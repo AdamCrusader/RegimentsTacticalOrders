@@ -336,5 +336,237 @@ namespace RegimentsModSuite.Tests
                 "Non-sole cap-zone platoon can safely reverse 180m because another friendly still holds the zone.");
             AssertEx.True(sharedZoneDecision.ShouldIssueReverseOrder);
         }
+
+        /// <summary>
+        /// Phase 2C Task 2 Assertion 1 (Review Focus #4):
+        /// EnemyDoctrinePlanner.ComputeRollingBarrageAim MUST enforce >= blastRadiusMeters + 140f safety margin
+        /// ahead of EVERY advancing friendly (enemy-side) swarm platoon projected forward to salvoArrivalSec,
+        /// ensuring enemy artillery never shells its own advancing RoachAI vanguard.
+        /// </summary>
+        public static void ComputeRollingBarrageAim_Keeps140mSafetyMarginAheadOfProjectedFriendlySwarm()
+        {
+            // Verify required eDoctrineProfile enum ordinal contract.
+            AssertEx.Equal(0, (int)eDoctrineProfile.Vanilla);
+            AssertEx.Equal(1, (int)eDoctrineProfile.SovietDeepBattle);
+            AssertEx.Equal(2, (int)eDoctrineProfile.NatoActiveDefense);
+
+            // 1. Danger-close assault: fast BMP vanguard outruns centroid toward objectivePos (320m ahead).
+            // Naive aim at objectivePos (2000, 1320) would strike within ~128m of projected vanguard (2116, 1266),
+            // well inside blastRadius (85m) + 140m = 225m!
+            var swarmCentroid = new Float2(2000f, 1000f);
+            var objectivePos = new Float2(2000f, 1320f);
+            var swarmVelocity = new Float2(4f, 14f);
+            float blastRadius = 85f;
+            float salvoArrivalSec = 9.0f;
+            float requiredClearance = blastRadius + EnemyDoctrinePlanner.FriendlyFireSafetyMarginMeters;
+            AssertEx.Near(225f, requiredClearance, 1e-3f);
+
+            Float2[] friendlySwarm =
+            {
+                new Float2(1920f, 940f),   // 2nd echelon trailer
+                new Float2(2000f, 1010f),  // main body
+                new Float2(2080f, 1140f),  // fast lead RoachAI vanguard
+                new Float2(1860f, 1110f),  // left flanker
+            };
+
+            RollingBarragePlan closePlan = EnemyDoctrinePlanner.ComputeRollingBarrageAim(
+                swarmCentroid,
+                swarmVelocity,
+                objectivePos,
+                friendlySwarm,
+                blastRadius,
+                salvoArrivalSec);
+
+            AssertEx.Near(225f, closePlan.RequiredSafetyRadiusMeters, 1e-3f);
+            AssertEx.True(closePlan.WasClampedForwardForSafety,
+                "Danger-close objective must clamp rolling barrage forward to protect advancing swarm vanguard.");
+
+            for (int i = 0; i < friendlySwarm.Length; i++)
+            {
+                Float2 projectedUnit = friendlySwarm[i] + swarmVelocity * salvoArrivalSec;
+                float axialLead = Float2.Dot(closePlan.AimPoint - projectedUnit, closePlan.AttackDirection);
+                float euclideanDist = Float2.Distance(closePlan.AimPoint, projectedUnit);
+                float smokeDist = Float2.Distance(closePlan.SmokeCurtainAimPoint, projectedUnit);
+
+                AssertEx.True(axialLead >= requiredClearance,
+                    $"AimPoint axial lead ({axialLead:0.###}m) must be >= {requiredClearance}m ahead of projected unit #{i}.");
+                AssertEx.True(euclideanDist >= requiredClearance,
+                    $"AimPoint distance ({euclideanDist:0.###}m) must be >= {requiredClearance}m from projected unit #{i}.");
+                AssertEx.True(smokeDist >= requiredClearance,
+                    $"SmokeCurtainAimPoint distance ({smokeDist:0.###}m) must be >= {requiredClearance}m from projected unit #{i}.");
+            }
+
+            AssertEx.True(closePlan.MinForwardLeadAheadOfProjectedFriendliesMeters >= requiredClearance);
+            AssertEx.True(closePlan.MinClearanceFromProjectedFriendliesMeters >= requiredClearance);
+
+            // 2. High-coordinate diagonal attack axis (7450, 8120) -> (7750, 8520) (bearing (0.6, 0.8)):
+            // Verifies strict float >= blastRadius + 140f holds without ULP rounding underflow.
+            var diagCentroid = new Float2(7450f, 8120f);
+            var diagDir = new Float2(0.6f, 0.8f);
+            var diagObjective = diagCentroid + diagDir * 290f;
+            var diagVel = diagDir * 15f;
+            Float2[] diagSwarm =
+            {
+                diagCentroid - diagDir * 60f,
+                diagCentroid + diagDir * 95f + new Float2(-0.8f, 0.6f) * 70f,
+            };
+
+            RollingBarragePlan diagPlan = EnemyDoctrinePlanner.ComputeRollingBarrageAim(
+                diagCentroid,
+                diagVel,
+                diagObjective,
+                diagSwarm,
+                blastRadiusMeters: 90f,
+                salvoArrivalSec: 8.5f);
+
+            float diagRequired = 90f + 140f;
+            for (int i = 0; i < diagSwarm.Length; i++)
+            {
+                Float2 projected = diagSwarm[i] + diagVel * 8.5f;
+                AssertEx.True(Float2.Dot(diagPlan.AimPoint - projected, diagPlan.AttackDirection) >= diagRequired,
+                    "Diagonal high-coordinate barrage must maintain strict >= blastRadius + 140m forward lead.");
+                AssertEx.True(Float2.Distance(diagPlan.AimPoint, projected) >= diagRequired,
+                    "Diagonal high-coordinate barrage must maintain strict >= blastRadius + 140m Euclidean clearance.");
+            }
+
+            // 3. Long approach march with null friendlySwarmPositions fallback:
+            // Protects projected swarmCentroid and walks a rolling curtain ahead toward objectivePos without overshooting behind.
+            var marchCentroid = new Float2(1000f, 1000f);
+            var marchVel = new Float2(0f, 10f);
+            var farObjective = new Float2(1000f, 2600f);
+            RollingBarragePlan marchPlan = EnemyDoctrinePlanner.ComputeRollingBarrageAim(
+                marchCentroid,
+                marchVel,
+                farObjective,
+                friendlySwarmPositions: null,
+                blastRadiusMeters: 75f,
+                salvoArrivalSec: 10f);
+
+            Float2 projectedCentroid = marchCentroid + marchVel * 10f; // (1000, 1100)
+            AssertEx.True(marchPlan.ShouldFire);
+            AssertEx.False(marchPlan.WasClampedForwardForSafety);
+            AssertEx.True(Float2.Dot(marchPlan.AimPoint - projectedCentroid, marchPlan.AttackDirection) >= 75f + 140f);
+            AssertEx.True(marchPlan.AimPoint.Z <= farObjective.Z,
+                "Rolling curtain on a 1600m approach march should walk ahead of the swarm rather than overshooting the objective.");
+        }
+
+        /// <summary>
+        /// Phase 2C Task 2 Assertion 2:
+        /// EnemyDoctrinePlanner.ShouldHoldPiecemealSwarmForSecondEchelon holds 1-2 trickling platoons at the staging
+        /// line until minBreakthroughMass (3) assembles OR maxAssembleWaitSec (default 35s) expires.
+        /// </summary>
+        public static void ShouldHoldPiecemealSwarmForSecondEchelon_StagesMassUntilThresholdOr35sTimeout()
+        {
+            // 1-2 trickling platoons before 35s timeout MUST hold for 2nd echelon mass.
+            AssertEx.True(EnemyDoctrinePlanner.ShouldHoldPiecemealSwarmForSecondEchelon(
+                readyCombatPlatoons: 1, minBreakthroughMass: 3, waitElapsedSec: 0f));
+            AssertEx.True(EnemyDoctrinePlanner.ShouldHoldPiecemealSwarmForSecondEchelon(
+                readyCombatPlatoons: 1, minBreakthroughMass: 3, waitElapsedSec: 18.5f));
+            AssertEx.True(EnemyDoctrinePlanner.ShouldHoldPiecemealSwarmForSecondEchelon(
+                readyCombatPlatoons: 2, minBreakthroughMass: 3, waitElapsedSec: 34.9f));
+
+            // Reaching minBreakthroughMass (3+) immediately commits the coordinated assault.
+            AssertEx.False(EnemyDoctrinePlanner.ShouldHoldPiecemealSwarmForSecondEchelon(
+                readyCombatPlatoons: 3, minBreakthroughMass: 3, waitElapsedSec: 0f));
+            AssertEx.False(EnemyDoctrinePlanner.ShouldHoldPiecemealSwarmForSecondEchelon(
+                readyCombatPlatoons: 3, minBreakthroughMass: 3, waitElapsedSec: 12f));
+            AssertEx.False(EnemyDoctrinePlanner.ShouldHoldPiecemealSwarmForSecondEchelon(
+                readyCombatPlatoons: 5, minBreakthroughMass: 3, waitElapsedSec: 4f));
+
+            // Reaching or exceeding the 35s default timeout releases staged units so destroyed reinforcements never deadlock AI.
+            AssertEx.False(EnemyDoctrinePlanner.ShouldHoldPiecemealSwarmForSecondEchelon(
+                readyCombatPlatoons: 2, minBreakthroughMass: 3, waitElapsedSec: 35f));
+            AssertEx.False(EnemyDoctrinePlanner.ShouldHoldPiecemealSwarmForSecondEchelon(
+                readyCombatPlatoons: 1, minBreakthroughMass: 3, waitElapsedSec: 42f));
+
+            // Custom timeout & degenerate / Vanilla thresholds.
+            AssertEx.True(EnemyDoctrinePlanner.ShouldHoldPiecemealSwarmForSecondEchelon(
+                readyCombatPlatoons: 1, minBreakthroughMass: 2, waitElapsedSec: 20f, maxAssembleWaitSec: 25f));
+            AssertEx.False(EnemyDoctrinePlanner.ShouldHoldPiecemealSwarmForSecondEchelon(
+                readyCombatPlatoons: 1, minBreakthroughMass: 2, waitElapsedSec: 25f, maxAssembleWaitSec: 25f));
+            AssertEx.False(EnemyDoctrinePlanner.ShouldHoldPiecemealSwarmForSecondEchelon(
+                readyCombatPlatoons: 0, minBreakthroughMass: 3, waitElapsedSec: 5f));
+            AssertEx.False(EnemyDoctrinePlanner.ShouldHoldPiecemealSwarmForSecondEchelon(
+                readyCombatPlatoons: 1, minBreakthroughMass: 1, waitElapsedSec: 0f));
+        }
+
+        /// <summary>
+        /// Phase 2C Task 2 Assertion 3:
+        /// EnemyDoctrinePlanner.SelectHeliborneRaidCorridor routes enemy helo swarms along open flank corridors
+        /// skirting known (enemy-spotted only) player AA bubbles while respecting Fog-of-War when AA is unspotted.
+        /// </summary>
+        public static void SelectHeliborneRaidCorridor_SkirtsKnownPlayerAaBubblesAlongOpenFlank_AndRespectsFogOfWar()
+        {
+            var spawnOrigin = new Float2(2000f, 300f);
+            Float2[] candidateRearZones =
+            {
+                new Float2(2000f, 3500f), // Central rear supply/artillery zone
+                new Float2(3300f, 3500f), // East rear zone
+            };
+            // Spotted player AA blocks direct center AND East corridor, leaving West flank open.
+            Float2[] knownAa =
+            {
+                new Float2(2000f, 1900f),
+                new Float2(3100f, 2100f),
+            };
+            float aaAvoidRadius = 900f;
+
+            HeliborneRaidPlan flankPlan = EnemyDoctrinePlanner.SelectHeliborneRaidCorridor(
+                spawnOrigin,
+                candidateRearZones,
+                knownAa,
+                aaAvoidRadius);
+
+            AssertEx.True(flankPlan.IsValid, "Raid plan should be valid when candidate rear zones exist.");
+            AssertEx.True(flankPlan.IsClearOfKnownAa, "West flank corridor must skirt completely outside known 900m AA bubbles.");
+            AssertEx.True(flankPlan.Waypoints != null && flankPlan.Waypoints.Length >= 3,
+                "AA-blocked direct axis must produce a multi-leg flank detour polyline.");
+            AssertEx.Equal(spawnOrigin, flankPlan.Waypoints[0]);
+            AssertEx.Equal(flankPlan.TargetZone, flankPlan.Waypoints[flankPlan.Waypoints.Length - 1]);
+            AssertEx.True(flankPlan.MinKnownAaClearanceMeters >= aaAvoidRadius,
+                $"Every corridor leg must stay >= {aaAvoidRadius}m from known AA (actual {flankPlan.MinKnownAaClearanceMeters:0.#}m).");
+
+            // Independent segment-to-point verification across every polyline leg and every known AA bubble.
+            for (int seg = 0; seg < flankPlan.Waypoints.Length - 1; seg++)
+            {
+                Float2 a = flankPlan.Waypoints[seg];
+                Float2 b = flankPlan.Waypoints[seg + 1];
+                for (int k = 0; k < knownAa.Length; k++)
+                {
+                    float dist = EnemyDoctrinePlanner.DistancePointToSegment(knownAa[k], a, b);
+                    AssertEx.True(dist >= aaAvoidRadius,
+                        $"Corridor segment {seg} encroached within {dist:0.#}m (< {aaAvoidRadius}m) of known AA #{k}.");
+                }
+            }
+
+            // Contested LZ avoidance: when zone 0 itself is inside a known AA bubble, selects clear zone 1.
+            Float2[] aaCoveringZone0 =
+            {
+                new Float2(2050f, 3400f),
+            };
+            HeliborneRaidPlan alternateLzPlan = EnemyDoctrinePlanner.SelectHeliborneRaidCorridor(
+                spawnOrigin,
+                candidateRearZones,
+                aaCoveringZone0,
+                aaAvoidRadius);
+
+            AssertEx.True(alternateLzPlan.IsValid);
+            AssertEx.True(alternateLzPlan.IsClearOfKnownAa);
+            AssertEx.Equal(1, alternateLzPlan.SelectedZoneIndex,
+                "Must avoid rear zone covered by known AA in favor of uncovered rear zone.");
+
+            // Fog-of-War fairness: when player keeps AA unspotted (empty knownPlayerAaPositions), enemy receives zero magic knowledge.
+            HeliborneRaidPlan unspottedAaPlan = EnemyDoctrinePlanner.SelectHeliborneRaidCorridor(
+                spawnOrigin,
+                candidateRearZones,
+                Array.Empty<Float2>(),
+                aaAvoidRadius);
+
+            AssertEx.True(unspottedAaPlan.IsValid);
+            AssertEx.True(unspottedAaPlan.IsClearOfKnownAa);
+            AssertEx.Equal(2, unspottedAaPlan.Waypoints.Length,
+                "With zero spotted player AA, heliborne planner must fly direct without omniscient detours.");
+            AssertEx.Equal(0, unspottedAaPlan.FlankSign);
+        }
     }
 }

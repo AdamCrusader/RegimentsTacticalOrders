@@ -22,6 +22,7 @@
     <Compile Include="..\..\mods\Regiments.RedStormRadioNet\Core\RadioTrafficScheduler.cs" Link="Phase2B\RadioTrafficScheduler.cs" />
     <Compile Include="..\..\mods\Regiments.RedStormRadioNet\Core\RadioAudioCatalogAndMath.cs" Link="Phase2B\RadioAudioCatalogAndMath.cs" />
     <Compile Include="..\..\mods\Regiments.XODoctrineAI\Core\FlankScreenSopBrain.cs" Link="Phase2C\FlankScreenSopBrain.cs" />
+    <Compile Include="..\..\mods\Regiments.XODoctrineAI\Core\EnemyDoctrinePlanner.cs" Link="Phase2C\EnemyDoctrinePlanner.cs" />
     <Reference Include="System" />
     <Reference Include="System.Core" />
   </ItemGroup>
