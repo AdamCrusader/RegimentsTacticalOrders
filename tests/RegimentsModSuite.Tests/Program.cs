@@ -79,6 +79,9 @@ namespace RegimentsModSuite.Tests
                 ("RedStormRadioNetTests.TryPopNextReady_DropsStaleMessagesOlderThan5Seconds_AndRespects4p5sSilenceGap", RedStormRadioNetTests.TryPopNextReady_DropsStaleMessagesOlderThan5Seconds_AndRespects4p5sSilenceGap),
                 ("RedStormRadioNetTests.RadioDuckingCurve_MutedOrZeroVoiceVolume_NeverDucks_AndFreezesOnFocusLoss", RedStormRadioNetTests.RadioDuckingCurve_MutedOrZeroVoiceVolume_NeverDucks_AndFreezesOnFocusLoss),
                 ("RedStormRadioNetTests.FormatBrevity_All11NationalitiesAndUnknownId_ProducesClippedMilitaryCallsigns", RedStormRadioNetTests.FormatBrevity_All11NationalitiesAndUnknownId_ProducesClippedMilitaryCallsigns),
+                ("RedStormRadioNetTests.VoicePackCatalog_EmptyMissingAndMultiTakePacks_IndexesOnceInRamWithRoundRobinAndFallback", RedStormRadioNetTests.VoicePackCatalog_EmptyMissingAndMultiTakePacks_IndexesOnceInRamWithRoundRobinAndFallback),
+                ("RedStormRadioNetTests.RadioVolumeMath_RegimentsSliderSilenceFloor_DbOffsets_And8SectorBearings", RedStormRadioNetTests.RadioVolumeMath_RegimentsSliderSilenceFloor_DbOffsets_And8SectorBearings),
+                ("RedStormRadioNetTests.RuntimeFiles_NeverBypassUnityObjectLifetime_AndZeroHotLoopDiskChecks", RedStormRadioNetTests.RuntimeFiles_NeverBypassUnityObjectLifetime_AndZeroHotLoopDiskChecks),
             };
 
             int passed = 0;

@@ -484,5 +484,167 @@ namespace RegimentsModSuite.Tests
             AssertEx.False(sourceText.Contains("UnityEngine"),
                 "RadioTrafficScheduler.cs must remain 100% pure System.* C# with zero UnityEngine references.");
         }
+
+        /// <summary>
+        /// Assertion 5 (Review Focus #3):
+        /// - Missing or empty BepInEx/plugins/RedStormRadioNet/packs/ folder indexes 0 clips cleanly with 0 exceptions.
+        /// - Populated packs/ folder indexes nested, pack-prefixed, flat, and stress-agnostic .ogg/.wav stems once into RAM,
+        ///   rotates multi-take stems round-robin, and resolves stress-agnostic fallbacks in O(1).
+        /// </summary>
+        public static void VoicePackCatalog_EmptyMissingAndMultiTakePacks_IndexesOnceInRamWithRoundRobinAndFallback()
+        {
+            var catalog = new VoicePackCatalog();
+
+            string nonExistent = Path.Combine(Path.GetTempPath(), "redstorm_missing_" + Guid.NewGuid().ToString("N"));
+            AssertEx.Equal(0, catalog.IndexDirectory(nonExistent), "Missing packs/ directory must index 0 clips cleanly.");
+            AssertEx.False(catalog.HasAnyClips);
+            AssertEx.False(catalog.TryResolveClip("us/contact_elevated", out _), "Empty catalog must return false cleanly.");
+
+            string tempRoot = Path.Combine(Path.GetTempPath(), "redstorm_packs_test_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempRoot);
+            try
+            {
+                AssertEx.Equal(0, catalog.IndexDirectory(tempRoot), "Empty packs/ directory must index 0 clips cleanly.");
+                AssertEx.False(catalog.TryResolveClip("us/contact_elevated", out _));
+
+                string usDir = Path.Combine(tempRoot, "us");
+                string subPackFrgDir = Path.Combine(tempRoot, "breeze_pack_v1", "frg");
+                string ukDir = Path.Combine(tempRoot, "uk");
+                Directory.CreateDirectory(usDir);
+                Directory.CreateDirectory(subPackFrgDir);
+                Directory.CreateDirectory(ukDir);
+
+                File.WriteAllBytes(Path.Combine(usDir, "contact_elevated_01.ogg"), new byte[] { 0x4F, 0x67, 0x67, 0x53 });
+                File.WriteAllBytes(Path.Combine(usDir, "contact_elevated_02.ogg"), new byte[] { 0x4F, 0x67, 0x67, 0x53 });
+                File.WriteAllBytes(Path.Combine(subPackFrgDir, "flank_hit_high_01.ogg"), new byte[] { 0x4F, 0x67, 0x67, 0x53 });
+                File.WriteAllBytes(Path.Combine(tempRoot, "ussr_sigint_critical_01.wav"), new byte[] { 0x52, 0x49, 0x46, 0x46 });
+                File.WriteAllBytes(Path.Combine(ukDir, "ammo_low.ogg"), new byte[] { 0x4F, 0x67, 0x67, 0x53 });
+                File.WriteAllText(Path.Combine(tempRoot, "README.txt"), "non-audio file ignored");
+
+                int indexed = catalog.IndexDirectory(tempRoot);
+                AssertEx.Equal(5, indexed, "Must index all 5 .ogg/.wav files and ignore README.txt.");
+                AssertEx.True(catalog.HasAnyClips);
+
+                // Round-robin rotation across _01 and _02 takes
+                AssertEx.True(catalog.TryResolveClip("us/contact_elevated", out VoiceClipEntry takeA));
+                AssertEx.True(catalog.TryResolveClip("us/contact_elevated", out VoiceClipEntry takeB));
+                AssertEx.True(takeA.FullPath != takeB.FullPath, "Consecutive lookups on multi-take stem must rotate takes.");
+                AssertEx.Equal(eRadioPackAudioFormat.OggVorbis, takeA.Format);
+                AssertEx.True(takeA.FileUri.StartsWith("file:///", StringComparison.OrdinalIgnoreCase));
+
+                // Sub-pack prefix stripping ("breeze_pack_v1/frg/flank_hit_high_01.ogg" -> "frg/flank_hit_high")
+                AssertEx.True(catalog.TryResolveClip("frg/flank_hit_high", out VoiceClipEntry frgEntry));
+                AssertEx.Equal(eRadioPackAudioFormat.OggVorbis, frgEntry.Format);
+
+                // Flat file prefix normalization ("ussr_sigint_critical_01.wav" -> "ussr/sigint_critical")
+                AssertEx.True(catalog.TryResolveClip("ussr/sigint_critical", out VoiceClipEntry ussrEntry));
+                AssertEx.Equal(eRadioPackAudioFormat.Wav, ussrEntry.Format);
+
+                // Stress-agnostic fallback ("uk/ammo_low_high" -> "uk/ammo_low")
+                AssertEx.True(catalog.TryResolveClip("uk/ammo_low_high", out VoiceClipEntry ukFallback));
+                AssertEx.True(ukFallback.FullPath.EndsWith("ammo_low.ogg", StringComparison.OrdinalIgnoreCase));
+            }
+            finally
+            {
+                try { Directory.Delete(tempRoot, recursive: true); } catch { }
+            }
+        }
+
+        /// <summary>
+        /// Assertion 6 (Review Focus #2 + Regiments AudioLevelToDB 0.1f floor):
+        /// - Regiments AudioSettings sliders at <= 0.1f (-80 dB floor in AudioVolumeManager) yield 0.0f effective voice volume
+        ///   so RadioDuckingCurve never ducks music or ambience when Master or Voice slider is dragged to bottom.
+        /// - Verifies mixer dB offsets for 0.68x Music (-3.3498 dB) and 0.84x Ambient (-1.5144 dB), stereo pan clamp, and 8-sector bearings.
+        /// </summary>
+        public static void RadioVolumeMath_RegimentsSliderSilenceFloor_DbOffsets_And8SectorBearings()
+        {
+            AssertEx.Near(0.0f, RadioVolumeMath.ComputeEffectiveVoiceVolume(1.0f, 0.0f, 1.0f), 1e-6f);
+            AssertEx.Near(0.0f, RadioVolumeMath.ComputeEffectiveVoiceVolume(1.0f, 0.1f, 1.0f), 1e-6f,
+                "Regiments VoiceVolume slider at 0.1f (-80 dB floor) must map to 0.0f audible volume.");
+            AssertEx.Near(0.0f, RadioVolumeMath.ComputeEffectiveVoiceVolume(0.1f, 1.0f, 1.0f), 1e-6f,
+                "Regiments MasterVolume slider at 0.1f (-80 dB floor) must map to 0.0f audible volume.");
+            AssertEx.Near(1.0f, RadioVolumeMath.ComputeEffectiveVoiceVolume(1.0f, 1.0f, 1.0f), 1e-5f);
+
+            float silentEff = RadioVolumeMath.ComputeEffectiveVoiceVolume(1.0f, 0.1f, 1.0f);
+            RadioDuckState duck = RadioDuckingCurve.Step(
+                RadioDuckState.Unducked,
+                isVoicePlaying: true,
+                effectiveVoiceVolume: silentEff,
+                isMuted: false,
+                appIsFocused: true,
+                unscaledDt: 1.0f / 60.0f);
+            AssertEx.Near(1.0f, duck.MusicGain, 1e-6f, "0.1f Regiments VoiceVolume slider must suppress ducking.");
+            AssertEx.Near(1.0f, duck.AmbientGain, 1e-6f, "0.1f Regiments VoiceVolume slider must suppress ambient ducking.");
+
+            AssertEx.Near(0.0f, RadioVolumeMath.GainMultiplierToDbOffset(1.0f), 1e-5f);
+            AssertEx.Near(-3.3498f, RadioVolumeMath.GainMultiplierToDbOffset(RadioDuckingCurve.DuckedMusicGain), 1e-3f);
+            AssertEx.Near(-1.5144f, RadioVolumeMath.GainMultiplierToDbOffset(RadioDuckingCurve.DuckedAmbientGain), 1e-3f);
+
+            AssertEx.Near(0.10f, RadioVolumeMath.ClampSubtleStereoPan(0.45f), 1e-6f);
+            AssertEx.Near(-0.10f, RadioVolumeMath.ClampSubtleStereoPan(-0.80f), 1e-6f);
+
+            AssertEx.Equal("NORTH", RadioVolumeMath.ComputeCardinalBearing(0f, 0f, 0f, 100f));
+            AssertEx.Equal("NORTH-EAST", RadioVolumeMath.ComputeCardinalBearing(0f, 0f, 100f, 100f));
+            AssertEx.Equal("EAST", RadioVolumeMath.ComputeCardinalBearing(0f, 0f, 100f, 0f));
+            AssertEx.Equal("SOUTH-EAST", RadioVolumeMath.ComputeCardinalBearing(0f, 0f, 100f, -100f));
+            AssertEx.Equal("SOUTH", RadioVolumeMath.ComputeCardinalBearing(0f, 0f, 0f, -100f));
+            AssertEx.Equal("SOUTH-WEST", RadioVolumeMath.ComputeCardinalBearing(0f, 0f, -100f, -100f));
+            AssertEx.Equal("WEST", RadioVolumeMath.ComputeCardinalBearing(0f, 0f, -100f, 0f));
+            AssertEx.Equal("NORTH-WEST", RadioVolumeMath.ComputeCardinalBearing(0f, 0f, -100f, 100f));
+        }
+
+        /// <summary>
+        /// Assertion 7 (Unity Object Lifetime & Zero Hot-Loop Disk Syscall Hygiene):
+        /// - Zero '(object)' casts bypassing UnityEngine.Object.op_Equality / op_Inequality across all RedStormRadioNet .cs files.
+        /// - Zero File.Exists calls in runtime/plugin/hook files (all pack indexing happens once in VoicePackCatalog.IndexDirectory).
+        /// </summary>
+        public static void RuntimeFiles_NeverBypassUnityObjectLifetime_AndZeroHotLoopDiskChecks()
+        {
+            string cursor = AppDomain.CurrentDomain.BaseDirectory;
+            string modRoot = null;
+            for (int depth = 0; depth < 8 && !string.IsNullOrEmpty(cursor); depth++)
+            {
+                string candidate = Path.Combine(cursor, "mods", "Regiments.RedStormRadioNet");
+                if (Directory.Exists(candidate))
+                {
+                    modRoot = candidate;
+                    break;
+                }
+                DirectoryInfo parent = Directory.GetParent(cursor);
+                cursor = parent != null ? parent.FullName : null;
+            }
+
+            AssertEx.True(modRoot != null, "Could not locate mods/Regiments.RedStormRadioNet directory.");
+            string[] csFiles = Directory.GetFiles(modRoot, "*.cs", SearchOption.AllDirectories);
+            AssertEx.True(csFiles.Length >= 5, "Expected at least 5 .cs files in mods/Regiments.RedStormRadioNet.");
+
+            foreach (string file in csFiles)
+            {
+                string rel = file.Substring(modRoot.Length).Replace('\\', '/');
+                if (rel.IndexOf("/obj/", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    rel.IndexOf("/bin/", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    continue;
+                }
+
+                string[] rawLines = File.ReadAllLines(file);
+                for (int lineIdx = 0; lineIdx < rawLines.Length; lineIdx++)
+                {
+                    string codeLine = rawLines[lineIdx];
+                    int commentPos = codeLine.IndexOf("//", StringComparison.Ordinal);
+                    if (commentPos >= 0)
+                        codeLine = codeLine.Substring(0, commentPos);
+
+                    AssertEx.False(codeLine.Contains("(object)"),
+                        $"Forbidden '(object)' cast in {rel}:{lineIdx + 1} (must use UnityEngine.Object overloaded == / != null).");
+                    AssertEx.False(codeLine.Contains("File.Exists"),
+                        $"Forbidden File.Exists call in {rel}:{lineIdx + 1} (voice packs must be indexed once into RAM at startup).");
+                }
+            }
+
+            string catalogText = File.ReadAllText(Path.Combine(modRoot, "Core", "RadioAudioCatalogAndMath.cs"));
+            AssertEx.False(catalogText.Contains("UnityEngine"),
+                "RadioAudioCatalogAndMath.cs must remain 100% pure System.* C# with zero UnityEngine references.");
+        }
     }
 }
