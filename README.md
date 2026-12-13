@@ -6,29 +6,22 @@ A tactical QoL and map-overlay mod for **Regiments** (Steam and GOG). It adds a 
 
 ## Installation
 
-BepInEx 5.4.23.6 (x64) is bundled in both main downloads, so you don't need a mod manager or any separate loader. Campaign and operation saves are not modified.
+BepInEx 5.4.23.6 (x64) is already bundled inside `AllInOne.zip`, so you don't need a mod manager, an `.exe` installer, or any separate loader. Campaign and operation saves are not modified.
 
-### Option A: Windows Installer (recommended)
-1. Download `RegimentsTacticalOrders_v2.5.2_Setup.exe` from the [Releases page](https://github.com/AdamCrusader/RegimentsTacticalOrders/releases/latest).
-2. Run it. Because it isn't signed with a paid certificate, Windows SmartScreen will probably warn you; click **More info -> Run anyway**, or use the zip in Option B if you prefer not to run `.exe` installers.
-3. It will auto-detect your Steam or GOG `Regiments` folder. Click **Install Mod**.
-4. Run the same `.exe` later if you want to update or uninstall.
-
-![Windows Setup and Uninstaller](docs/images/06_setup_installer.png)
-
-### Option B: Manual Zip (also for Steam Deck / Linux)
-1. Download `RegimentsTacticalOrders_v2.5.2_AllInOne.zip` from the [Releases page](https://github.com/AdamCrusader/RegimentsTacticalOrders/releases/latest).
+### First-time install (Steam, GOG, and Steam Deck)
+1. Download **`RegimentsTacticalOrders_v2.5.2_AllInOne.zip`** from the [Releases page](https://github.com/AdamCrusader/RegimentsTacticalOrders/releases/latest).
 2. Open your `Regiments` install folder (where `Regiments.exe` is):
    - **Steam:** Right-click *Regiments* -> **Manage -> Browse local files**.
    - **GOG Galaxy:** Right-click *Regiments* -> **Manage installation -> Show folder**.
 3. Extract everything from the zip into that folder so `winhttp.dll` and `BepInEx/` sit next to `Regiments.exe`.
-4. **Steam Deck / Proton:** add this to *Properties -> General -> Launch Options*:
-   ```text
-   WINEDLLOVERRIDES="winhttp=n,b" %command%
-   ```
+4. Launch **Regiments** normally.
+   - **Steam Deck / Linux (Proton):** add this to *Properties -> General -> Launch Options*:
+     ```text
+     WINEDLLOVERRIDES="winhttp=n,b" %command%
+     ```
 
-### Updating an existing BepInEx install
-Download `RegimentsTacticalOrders_v2.5.2_PluginOnly.zip` and drop `BepInEx/plugins/RegimentsTacticalOrders.dll` into your `Regiments` folder.
+### Already using BepInEx? (or updating)
+Download **`RegimentsTacticalOrders_v2.5.2_PluginOnly.zip`** and extract `BepInEx/plugins/RegimentsTacticalOrders.dll` into your `Regiments` folder.
 
 ---
 
@@ -85,8 +78,7 @@ Every order has its own button in the 4x2 deck above the bottom-right command pa
 
 ## Uninstalling
 
-- **Installer:** Run `RegimentsTacticalOrders_v2.5.2_Setup.exe` and click **Uninstall Mod**. It removes the mod and cleans up BepInEx if you don't have other plugins installed.
-- **Manual:** Delete `Regiments\BepInEx\plugins\RegimentsTacticalOrders.dll` (and `BepInEx\`, `winhttp.dll`, `doorstop_config.ini`, `.doorstop_version` if you want to remove BepInEx too).
+Delete `Regiments\BepInEx\plugins\RegimentsTacticalOrders.dll`. If you aren't using any other BepInEx mods and want to remove BepInEx completely, also delete `Regiments\BepInEx\`, `winhttp.dll`, `doorstop_config.ini`, and `.doorstop_version`.
 
 ---
 
@@ -96,16 +88,12 @@ Requires .NET SDK 8.0+ (targeting `net472`) and a local copy of *Regiments* with
 
 ```powershell
 dotnet build RegimentsTacticalOrders.sln -c Release -p:DeployToGame=false -p:GameDir="D:\SteamLibrary\steamapps\common\Regiments"
-.\tests\RegimentsTacticalOrders.Installer.Tests\bin\Release\net472\RegimentsTacticalOrders.Installer.Tests.exe
-
-# Build Setup.exe, zip packages, SHA256SUMS.txt, and run smoke tests
-powershell -ExecutionPolicy Bypass -File .\scripts\build-release.ps1
 ```
 
 ---
 
 ## License
 
-- **Mod & Installer:** [MIT License](LICENSE) (`Copyright (c) 2026 AdamCrusader`).
-- **Bundled Loader:** Unmodified [BepInEx 5.4.23.6](https://github.com/BepInEx/BepInEx) (LGPL-2.1), UnityDoorstop, HarmonyX, MonoMod, and Mono.Cecil. See [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt).
+- **Mod Source Code:** [MIT License](LICENSE) (`Copyright (c) 2026 AdamCrusader`).
+- **Bundled Loader (`AllInOne.zip`):** Unmodified [BepInEx 5.4.23.6](https://github.com/BepInEx/BepInEx) (LGPL-2.1), UnityDoorstop, HarmonyX, MonoMod, and Mono.Cecil. See [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt).
 - Fan-made mod; not affiliated with Bird's Eye Games or MicroProse.
