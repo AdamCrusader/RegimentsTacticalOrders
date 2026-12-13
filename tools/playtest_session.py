@@ -243,6 +243,9 @@ def parse_bepinex_log_delta(delta: str) -> tuple[list[str], list[str], list[str]
             warnings.append(s)
         if (
             "regiments tactical orders" in low
+            or "regiments black box" in low
+            or "blackbox" in low
+            or "tacview" in low
             or "self-check" in low
             or "[boundingoverwatch]" in low
             or "[tacticaltime]" in low

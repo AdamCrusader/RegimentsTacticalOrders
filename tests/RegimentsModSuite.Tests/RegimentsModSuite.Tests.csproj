@@ -17,6 +17,8 @@
     <Compile Include="..\..\Orders\ConvoyDrillSolver.cs" Link="Orders\ConvoyDrillSolver.cs" />
     <Compile Include="..\..\Orders\AaAmbushLogic.cs" Link="Orders\AaAmbushLogic.cs" />
     <Compile Include="..\..\Recon\NightIllumMath.cs" Link="Recon\NightIllumMath.cs" />
+    <Compile Include="..\..\mods\Regiments.BlackBoxTacView\Core\RbbTelemetryCodec.cs" Link="BlackBoxTacView\RbbTelemetryCodec.cs" />
+    <Compile Include="..\..\mods\Regiments.BlackBoxTacView\Core\NewsreelDirectorLogic.cs" Link="BlackBoxTacView\NewsreelDirectorLogic.cs" />
     <Reference Include="System" />
     <Reference Include="System.Core" />
   </ItemGroup>

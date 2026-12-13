@@ -68,6 +68,10 @@ namespace RegimentsModSuite.Tests
                 ("AaAmbushLogicTests.ShouldOpenFire_HoldsUntil78PercentNoEscapeAndReholdsBeyond105Percent", AaAmbushLogicTests.ShouldOpenFire_HoldsUntil78PercentNoEscapeAndReholdsBeyond105Percent),
                 ("AaAmbushLogicTests.IsPureDedicatedAaSelection_MixedTanksAndAa_ReturnsFalse", AaAmbushLogicTests.IsPureDedicatedAaSelection_MixedTanksAndAa_ReturnsFalse),
                 ("AaAmbushLogicTests.GroundSelfDefenseAndUnitClassification_ProtectsAt900mAndRejectsPintleMgTanks", AaAmbushLogicTests.GroundSelfDefenseAndUnitClassification_ProtectsAt900mAndRejectsPintleMgTanks),
+                ("BlackBoxTacViewTests.SampleFrameAt_MidBattleMasksUnspottedEnemiesAndOrigins_PostBattleRevealsAll", BlackBoxTacViewTests.SampleFrameAt_MidBattleMasksUnspottedEnemiesAndOrigins_PostBattleRevealsAll),
+                ("BlackBoxTacViewTests.ReadAllValidChunks_TruncatedTailBytes_RecoversAllComplete5sChunksCleanly", BlackBoxTacViewTests.ReadAllValidChunks_TruncatedTailBytes_RecoversAllComplete5sChunksCleanly),
+                ("BlackBoxTacViewTests.EncodeChunk_30Minute80PlatoonBattle_CompressesUnder4MB", BlackBoxTacViewTests.EncodeChunk_30Minute80PlatoonBattle_CompressesUnder4MB),
+                ("BlackBoxTacViewTests.BuildHighlightCuts_SelectsNonOverlappingPeakActionCutsUnder90Seconds", BlackBoxTacViewTests.BuildHighlightCuts_SelectsNonOverlappingPeakActionCutsUnder90Seconds),
             };
 
             int passed = 0;

@@ -11,7 +11,7 @@
     <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
     <DebugType>none</DebugType>
     <DeployToGame Condition="'$(DeployToGame)' == ''">true</DeployToGame>
-    <DefaultItemExcludes>$(DefaultItemExcludes);installer\**;tests\**;decompiled\**;.worktrees\**;.superpowers\**;vendor\**;Release\**;build\**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);mods\**;installer\**;tests\**;decompiled\**;.worktrees\**;.superpowers\**;vendor\**;Release\**;build\**</DefaultItemExcludes>
 
     <GameDir Condition="'$(GameDir)' == '' and '$(REGIMENTS_DIR)' != ''">$(REGIMENTS_DIR)</GameDir>
     <GameDir Condition="'$(GameDir)' == '' and Exists('C:\Program Files (x86)\Steam\steamapps\common\Regiments\Regiments.exe')">C:\Program Files (x86)\Steam\steamapps\common\Regiments</GameDir>
@@ -26,9 +26,9 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Remove="installer\**;tests\**;decompiled\**;.worktrees\**;.superpowers\**;vendor\**;Release\**;build\**" />
-    <EmbeddedResource Remove="installer\**;tests\**;decompiled\**;.worktrees\**;.superpowers\**;vendor\**;Release\**;build\**" />
-    <None Remove="installer\**;tests\**;decompiled\**;.worktrees\**;.superpowers\**;vendor\**;Release\**;build\**" />
+    <Compile Remove="mods\**;installer\**;tests\**;decompiled\**;.worktrees\**;.superpowers\**;vendor\**;Release\**;build\**" />
+    <EmbeddedResource Remove="mods\**;installer\**;tests\**;decompiled\**;.worktrees\**;.superpowers\**;vendor\**;Release\**;build\**" />
+    <None Remove="mods\**;installer\**;tests\**;decompiled\**;.worktrees\**;.superpowers\**;vendor\**;Release\**;build\**" />
   </ItemGroup>
 
   <ItemGroup>

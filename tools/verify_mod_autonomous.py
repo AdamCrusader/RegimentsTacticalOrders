@@ -62,10 +62,10 @@ def _locate_built_plugin_dll(dll_name: str) -> Path | None:
 
     matches: list[Path] = []
     for candidate in REPO_ROOT.rglob(dll_name):
-        parts_low = {p.lower() for p in candidate.parts}
-        if "obj" in parts_low or "plugin_staging" in parts_low or ".worktrees" in parts_low:
+        rel_parts_low = {p.lower() for p in candidate.relative_to(REPO_ROOT).parts}
+        if "obj" in rel_parts_low or "plugin_staging" in rel_parts_low or ".worktrees" in rel_parts_low:
             continue
-        if "release" in parts_low:
+        if "release" in rel_parts_low:
             matches.append(candidate)
     if matches:
         matches.sort(key=lambda p: p.stat().st_mtime, reverse=True)
