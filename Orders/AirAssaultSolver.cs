@@ -863,11 +863,13 @@ namespace RegimentsTacticalOrders
                 _rawPathScratch[rawLen - 1 - i] = tmp;
             }
 
-            // String-pull intermediate waypoints ONLY across verified AA-free chords
+            // String-pull intermediate waypoints ONLY across verified AA-free and ridge-free NOE chords
             var waypoints = new List<Float2>(Math.Min(MaxSimplifiedHeloWaypoints, rawLen));
             Float2 anchorWorld = startWorld;
             byte anchorThreat = grid.GetHeloThreatAtWorld(anchorWorld);
+            int anchorRawIdx = -1;
             int rawIdx = 0;
+            bool hasHeights = grid.Heights != null && grid.Heights.Length >= nodeCount;
 
             while (rawIdx < rawLen)
             {
@@ -879,7 +881,20 @@ namespace RegimentsTacticalOrders
                         : grid.CellToWorld(_rawPathScratch[probe] % res, _rawPathScratch[probe] / res);
                     byte probeThreat = grid.GetHeloThreatAtWorld(probeWorld);
 
-                    if (IsHeloWorldChordSafe(grid, anchorWorld, anchorThreat, probeWorld, probeThreat))
+                    float maxUnderlyingPathH = 0f;
+                    if (hasHeights)
+                    {
+                        maxUnderlyingPathH = Math.Max(GetHeightAtWorld(grid, anchorWorld), GetHeightAtWorld(grid, probeWorld));
+                        int startCheck = Math.Max(0, anchorRawIdx);
+                        for (int k = startCheck; k <= probe; k++)
+                        {
+                            float cellH = grid.GetHeightAtCell(_rawPathScratch[k]);
+                            if (cellH > maxUnderlyingPathH)
+                                maxUnderlyingPathH = cellH;
+                        }
+                    }
+
+                    if (IsHeloWorldChordSafe(grid, anchorWorld, anchorThreat, probeWorld, probeThreat, hasHeights, maxUnderlyingPathH))
                     {
                         furthest = probe;
                         break;
@@ -893,6 +908,7 @@ namespace RegimentsTacticalOrders
                 waypoints.Add(chosenWorld);
                 anchorWorld = chosenWorld;
                 anchorThreat = grid.GetHeloThreatAtWorld(chosenWorld);
+                anchorRawIdx = furthest;
                 rawIdx = furthest + 1;
             }
 
@@ -931,13 +947,18 @@ namespace RegimentsTacticalOrders
             Float2 a,
             byte threatA,
             Float2 b,
-            byte threatB)
+            byte threatB,
+            bool checkTerrainElevation,
+            float maxUnderlyingPathHeight)
         {
             float dist = Float2.Distance(a, b);
             int steps = Math.Max(2, (int)Math.Ceiling(dist / Math.Max(4f, grid.CellSizeMeters * 0.33f)));
             bool endpointsInKill = ((threatA & ThreatFlag_KillZone) != 0) && ((threatB & ThreatFlag_KillZone) != 0);
             bool endpointsInSight = ((threatA & (ThreatFlag_KillZone | ThreatFlag_Sightline)) != 0)
                                  && ((threatB & (ThreatFlag_KillZone | ThreatFlag_Sightline)) != 0);
+
+            float hA = checkTerrainElevation ? GetHeightAtWorld(grid, a) : 0f;
+            float hB = checkTerrainElevation ? GetHeightAtWorld(grid, b) : 0f;
 
             for (int s = 1; s < steps; s++)
             {
@@ -950,6 +971,15 @@ namespace RegimentsTacticalOrders
 
                 if (!endpointsInSight && (thr & ThreatFlag_Sightline) != 0)
                     return false;
+
+                if (checkTerrainElevation)
+                {
+                    float sampleH = GetHeightAtWorld(grid, pt);
+                    float chordLineH = hA + (hB - hA) * t;
+                    // Reject shortcuts that climb over ridges higher than the A* valley path or chord baseline
+                    if (sampleH > maxUnderlyingPathHeight + 10f || sampleH > chordLineH + 12f)
+                        return false;
+                }
             }
             return true;
         }

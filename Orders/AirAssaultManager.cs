@@ -172,7 +172,7 @@ namespace RegimentsTacticalOrders
 
                 case ePhase.IngressFlight:
                     float distToLz = Vector3.Distance(platoon.cachedPositionXZ, _landingZoneWorld._XZ());
-                    if (distToLz <= 48f || platoon.movement.IsDestinationReached())
+                    if (distToLz <= 16f || platoon.movement.IsDestinationReached())
                     {
                         StartDelegatingToUnloadCommand(_landingZoneWorld);
                     }
@@ -228,7 +228,7 @@ namespace RegimentsTacticalOrders
         {
             _activeDestinationWorld = _landingZoneWorld;
 
-            if (Vector3.Distance(platoon.cachedPositionXZ, _landingZoneWorld._XZ()) <= 36f)
+            if (Vector3.Distance(platoon.cachedPositionXZ, _landingZoneWorld._XZ()) <= 16f)
             {
                 StartDelegatingToUnloadCommand(_landingZoneWorld);
                 return;
@@ -280,7 +280,9 @@ namespace RegimentsTacticalOrders
 
         private bool TryHandleSurpriseAaHotAbort(float sup01)
         {
-            AirAssaultGridInput gridInput = AirAssaultManager.CaptureHeloGridInput(forceFresh: false);
+            // Force a synchronous threat refresh on this one-shot hot-abort so newly unmasked SHORAD/SAM kill-zones
+            // are immediately reflected in EscapeWaypoints!
+            AirAssaultGridInput gridInput = AirAssaultManager.CaptureHeloGridInput(forceFresh: true);
             Float2 curPos2D = new Float2(platoon.cachedPosition.x, platoon.cachedPosition.z);
             HotAbortDecision decision = AirAssaultSolver.EvaluateMidFlightHotAbort(
                 gridInput,
@@ -296,20 +298,35 @@ namespace RegimentsTacticalOrders
             _hotAbortTriggered = true;
             int pct = Mathf.RoundToInt(sup01 * 100f);
 
-            if (decision.Action == eHotAbortAction.EmergencyDropHere
-                && NavQueries.TryGetPosition(platoon.position, out Vector3 emergencySpot, 240f, eNavQueryType.OnlyOpen))
+            if (decision.Action == eHotAbortAction.EmergencyDropHere)
             {
-                AirAssaultManager.EnsureInstance().ShowToast(
-                    $"<color=#F5BC54><b>🚁 {TacticalEventBus.FormatPlatoonShortName(platoon)}: SURPRISE AA ({pct}%) — EMERGENCY HOVER-DROP!</b></color>",
-                    4.0f);
-                TacticalEventBus.EmitCrisis(
-                    platoon,
-                    eTacticalCrisisKind.Panic,
-                    $"{TacticalEventBus.FormatPlatoonShortName(platoon)}: Emergency LZ Drop!");
+                // If already executing _innerUnloadCmd at the open LZ, keep the active UnloadCommand rather than re-instantiating it
+                if (_phase == ePhase.LandingViaUnloadCommand && _innerUnloadCmd != null)
+                {
+                    AirAssaultManager.EnsureInstance().ShowToast(
+                        $"<color=#F5BC54><b>🚁 {TacticalEventBus.FormatPlatoonShortName(platoon)}: SURPRISE AA ({pct}%) — COMMITTING HOT-LZ DROP!</b></color>",
+                        4.0f);
+                    TacticalEventBus.EmitCrisis(
+                        platoon,
+                        eTacticalCrisisKind.Panic,
+                        $"{TacticalEventBus.FormatPlatoonShortName(platoon)}: Hot-LZ Drop!");
+                    return false;
+                }
 
-                Plugin.DebugLog($"[{platoon.callsign}] Surprise-AA ({sup01:F2}) <= 550m over walkable ground -> EmergencyDropHere at {emergencySpot}");
-                StartDelegatingToUnloadCommand(emergencySpot);
-                return true;
+                if (NavQueries.TryGetPosition(platoon.position, out Vector3 emergencySpot, 240f, eNavQueryType.OnlyOpen))
+                {
+                    AirAssaultManager.EnsureInstance().ShowToast(
+                        $"<color=#F5BC54><b>🚁 {TacticalEventBus.FormatPlatoonShortName(platoon)}: SURPRISE AA ({pct}%) — EMERGENCY HOVER-DROP!</b></color>",
+                        4.0f);
+                    TacticalEventBus.EmitCrisis(
+                        platoon,
+                        eTacticalCrisisKind.Panic,
+                        $"{TacticalEventBus.FormatPlatoonShortName(platoon)}: Emergency LZ Drop!");
+
+                    Plugin.DebugLog($"[{platoon.callsign}] Surprise-AA ({sup01:F2}) <= 550m over walkable ground -> EmergencyDropHere at {emergencySpot}");
+                    StartDelegatingToUnloadCommand(emergencySpot);
+                    return true;
+                }
             }
 
             // Reverse-abort to safety while preserving loaded infantry aboard
@@ -429,12 +446,25 @@ namespace RegimentsTacticalOrders
         public override void OnAbortExecution()
         {
             UnhookUnloadDone();
+
+            bool unloadAlreadyCompleted = _carryModule != null
+                && (_carryModule.state == PlatoonCarryModule.eState.Finalizing
+                    || _carryModule.state == PlatoonCarryModule.eState.Unloaded);
+
             if (_innerUnloadCmd != null)
             {
-                _innerUnloadCmd.OnAbortExecution();
+                if (!unloadAlreadyCompleted)
+                    _innerUnloadCmd.OnAbortExecution();
                 _innerUnloadCmd = null;
             }
-            AirAssaultManager.ClearPendingEgressRoute(platoon);
+
+            // Preserve pending NOE egress route when PlatoonCarryModule.FinalizeUnload issues silent RetreatOrder
+            // (which calls CommandStream.ClearStream -> OnAbortExecution right before HeloRetreatCommand.OnStart)!
+            if (!unloadAlreadyCompleted)
+            {
+                AirAssaultManager.ClearPendingEgressRoute(platoon);
+            }
+
             ActiveTacticalOrderRegistry.Unregister(platoon, this);
             base.OnAbortExecution();
         }

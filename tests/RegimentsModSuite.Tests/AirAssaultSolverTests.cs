@@ -297,5 +297,60 @@ namespace RegimentsModSuite.Tests
                 0.05f,
                 "PreHoldSeconds + FlightDurationSeconds must match smokeBloomEtaSec + 2.0f.");
         }
+
+        public static void SolvePlan_UnthreatenedHighRidge_PreservesValleyNoeDetourDuringStringPulling()
+        {
+            AirAssaultGridInput grid = CreateOpenGrid(out _, out _, out float[] heights);
+            Float2 heloStart = new Float2(600f, 2000f);
+            Float2 objective = new Float2(3400f, 2000f);
+
+            // Valley floor is 15m; place an unspotted/unthreatened 140m-high ridge plateau across the direct centerline
+            // (X in [1500, 2500], Z in [1650, 2350]) with low 15m river valleys flanking north and south.
+            for (int z = 0; z < Res; z++)
+            {
+                int row = z * Res;
+                for (int x = 0; x < Res; x++)
+                {
+                    Float2 wp = grid.CellToWorld(x, z);
+                    bool onRidge = wp.X >= 1500f && wp.X <= 2500f && wp.Z >= 1650f && wp.Z <= 2350f;
+                    heights[row + x] = onRidge ? 140f : 15f;
+                }
+            }
+
+            AirAssaultPlanResult plan = AirAssaultSolver.SolvePlan(
+                grid,
+                heloStart,
+                objective,
+                hasCarriedInfantry: true,
+                activeSmokeBloomEtaSec: 0f,
+                heloSpeedMps: 60f);
+
+            AssertEx.True(plan.IsValid, "Expected valid NOE plan around unthreatened high ridge.");
+            AssertEx.True(
+                plan.IngressWaypoints != null && plan.IngressWaypoints.Count >= 2,
+                $"String-pulling must preserve valley detour waypoints instead of collapsing to 1 straight ridge-crossing chord (count={plan.IngressWaypoints?.Count ?? 0}).");
+
+            // Sample every ingress segment and verify the flight corridor stays down in the valley below the 140m ridge crest
+            Float2 prev = heloStart;
+            float maxSampledTerrainHeight = 0f;
+            for (int i = 0; i < plan.IngressWaypoints.Count; i++)
+            {
+                Float2 wp = plan.IngressWaypoints[i];
+                const int Samples = 24;
+                for (int s = 1; s <= Samples; s++)
+                {
+                    Float2 pt = prev + (wp - prev) * ((float)s / Samples);
+                    grid.WorldToCell(pt, out int cx, out int cz);
+                    float h = grid.GetHeightAtCell(cz * Res + cx);
+                    if (h > maxSampledTerrainHeight)
+                        maxSampledTerrainHeight = h;
+                }
+                prev = wp;
+            }
+
+            AssertEx.True(
+                maxSampledTerrainHeight < 60f,
+                $"Expected NOE valley route to avoid 140m ridge crest, but string-pulled chord climbed to {maxSampledTerrainHeight:F1}m.");
+        }
     }
 }

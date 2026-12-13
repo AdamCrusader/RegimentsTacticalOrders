@@ -57,6 +57,7 @@ namespace RegimentsModSuite.Tests
                 ("AirAssaultSolverTests.SolvePlan_ForestOrWaterObjective_SpiralsToClearWalkableLzOrAbortsIfIsland", AirAssaultSolverTests.SolvePlan_ForestOrWaterObjective_SpiralsToClearWalkableLzOrAbortsIfIsland),
                 ("AirAssaultSolverTests.EvaluateMidFlightHotAbort_SuppressionAtOrAbove45Percent_EmergencyDropsIfWalkableNearObjectiveElseReverses", AirAssaultSolverTests.EvaluateMidFlightHotAbort_SuppressionAtOrAbove45Percent_EmergencyDropsIfWalkableNearObjectiveElseReverses),
                 ("AirAssaultSolverTests.SolvePlan_SmokeEtaNearObjective_SynchronizesPreHoldSeconds", AirAssaultSolverTests.SolvePlan_SmokeEtaNearObjective_SynchronizesPreHoldSeconds),
+                ("AirAssaultSolverTests.SolvePlan_UnthreatenedHighRidge_PreservesValleyNoeDetourDuringStringPulling", AirAssaultSolverTests.SolvePlan_UnthreatenedHighRidge_PreservesValleyNoeDetourDuringStringPulling),
             };
 
             int passed = 0;
