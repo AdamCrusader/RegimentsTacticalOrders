@@ -88,6 +88,7 @@ namespace RegimentsModSuite.Tests
                 ("XoDoctrineAiTests.ComputeRollingBarrageAim_Keeps140mSafetyMarginAheadOfProjectedFriendlySwarm", XoDoctrineAiTests.ComputeRollingBarrageAim_Keeps140mSafetyMarginAheadOfProjectedFriendlySwarm),
                 ("XoDoctrineAiTests.ShouldHoldPiecemealSwarmForSecondEchelon_StagesMassUntilThresholdOr35sTimeout", XoDoctrineAiTests.ShouldHoldPiecemealSwarmForSecondEchelon_StagesMassUntilThresholdOr35sTimeout),
                 ("XoDoctrineAiTests.SelectHeliborneRaidCorridor_SkirtsKnownPlayerAaBubblesAlongOpenFlank_AndRespectsFogOfWar", XoDoctrineAiTests.SelectHeliborneRaidCorridor_SkirtsKnownPlayerAaBubblesAlongOpenFlank_AndRespectsFogOfWar),
+                ("XoDoctrineAiTests.RuntimeFiles_NeverBypassUnityObjectLifetime_AndCoreFilesRemainPure", XoDoctrineAiTests.RuntimeFiles_NeverBypassUnityObjectLifetime_AndCoreFilesRemainPure),
             };
 
             int passed = 0;

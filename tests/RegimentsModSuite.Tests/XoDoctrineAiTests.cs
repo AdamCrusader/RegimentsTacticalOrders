@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using Regiments.XODoctrineAI;
 using RegimentsTacticalOrders;
 
@@ -567,6 +568,66 @@ namespace RegimentsModSuite.Tests
             AssertEx.Equal(2, unspottedAaPlan.Waypoints.Length,
                 "With zero spotted player AA, heliborne planner must fly direct without omniscient detours.");
             AssertEx.Equal(0, unspottedAaPlan.FlankSign);
+        }
+
+        /// <summary>
+        /// Phase 2C Task 3 Assertion (Unity Object Lifetime &amp; Pure-Core Hygiene):
+        /// - Zero '(object)' casts bypassing UnityEngine.Object.op_Equality / op_Inequality across all Regiments.XODoctrineAI .cs files.
+        /// - Core brain files (FlankScreenSopBrain.cs, EnemyDoctrinePlanner.cs) remain 100% pure System.* C# with zero UnityEngine references.
+        /// </summary>
+        public static void RuntimeFiles_NeverBypassUnityObjectLifetime_AndCoreFilesRemainPure()
+        {
+            string cursor = AppDomain.CurrentDomain.BaseDirectory;
+            string modRoot = null;
+            for (int depth = 0; depth < 8 && !string.IsNullOrEmpty(cursor); depth++)
+            {
+                string candidate = Path.Combine(cursor, "mods", "Regiments.XODoctrineAI");
+                if (Directory.Exists(candidate))
+                {
+                    modRoot = candidate;
+                    break;
+                }
+                DirectoryInfo parent = Directory.GetParent(cursor);
+                cursor = parent != null ? parent.FullName : null;
+            }
+
+            AssertEx.True(modRoot != null, "Could not locate mods/Regiments.XODoctrineAI directory.");
+            string[] csFiles = Directory.GetFiles(modRoot, "*.cs", SearchOption.AllDirectories);
+            var activeSourceFiles = new List<string>(csFiles.Length);
+
+            foreach (string file in csFiles)
+            {
+                string rel = file.Substring(modRoot.Length).Replace('\\', '/');
+                if (rel.IndexOf("/obj/", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    rel.IndexOf("/bin/", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    continue;
+                }
+
+                activeSourceFiles.Add(file);
+                string[] rawLines = File.ReadAllLines(file);
+                for (int lineIdx = 0; lineIdx < rawLines.Length; lineIdx++)
+                {
+                    string codeLine = rawLines[lineIdx];
+                    int commentPos = codeLine.IndexOf("//", StringComparison.Ordinal);
+                    if (commentPos >= 0)
+                        codeLine = codeLine.Substring(0, commentPos);
+
+                    AssertEx.False(codeLine.Contains("(object)"),
+                        $"Forbidden '(object)' cast in {rel}:{lineIdx + 1} (must use UnityEngine.Object overloaded == / != null).");
+                }
+            }
+
+            AssertEx.True(activeSourceFiles.Count >= 5,
+                $"Expected at least 5 active .cs files in mods/Regiments.XODoctrineAI, found {activeSourceFiles.Count}.");
+
+            string sopBrainText = File.ReadAllText(Path.Combine(modRoot, "Core", "FlankScreenSopBrain.cs"));
+            AssertEx.False(sopBrainText.Contains("UnityEngine"),
+                "FlankScreenSopBrain.cs must remain 100% pure System.* C# with zero UnityEngine references.");
+
+            string doctrinePlannerText = File.ReadAllText(Path.Combine(modRoot, "Core", "EnemyDoctrinePlanner.cs"));
+            AssertEx.False(doctrinePlannerText.Contains("UnityEngine"),
+                "EnemyDoctrinePlanner.cs must remain 100% pure System.* C# with zero UnityEngine references.");
         }
     }
 }
