@@ -114,9 +114,9 @@ namespace Regiments.BlackBoxTacView
         {
             bool isInScene = GameQueries.isInScene;
             bool isSceneSetupDone = isInScene && GameQueries.isSceneSetupDone;
-            bool isEndOfSession = (object)GameController.active != null && GameController.active.isEndOfSession;
-            bool isMapUnloading = (object)MapLoadingController.active != null && MapLoadingController.active.isUnloading;
-            bool isPaused = (object)PauseManager.active != null && PauseManager.active.isPaused;
+            bool isEndOfSession = GameController.active != null && GameController.active.isEndOfSession;
+            bool isMapUnloading = MapLoadingController.active != null && MapLoadingController.active.isUnloading;
+            bool isPaused = PauseManager.active != null && PauseManager.active.isPaused;
 
             eRecorderUpdateAction action = BlackBoxLifecycleGuards.EvaluateRecorderUpdateLifecycle(
                 isInScene: isInScene,
@@ -320,7 +320,7 @@ namespace Regiments.BlackBoxTacView
                 for (int i = 0; i < allPlatoons.Count; i++)
                 {
                     PlatoonCore plt = allPlatoons[i];
-                    if ((object)plt == null || !plt.isNotNull)
+                    if (plt == null || !plt.isNotNull)
                         continue;
 
                     int unitId = GetPlatoonTrackId(plt);
@@ -349,14 +349,14 @@ namespace Regiments.BlackBoxTacView
 
                     float hpRatio = 1f;
                     bool isAlive = !plt.isRetreating && plt.unitCount > 0;
-                    if ((object)plt.health != null)
+                    if (plt.health != null)
                     {
                         hpRatio = Mathf.Clamp01(plt.health.relativeHP);
                         if (plt.health.isDead)
                             isAlive = false;
                     }
 
-                    float suppRatio = ((object)plt.suppression != null)
+                    float suppRatio = (plt.suppression != null)
                         ? Mathf.Clamp01(plt.suppression.relativeSuppression)
                         : 0f;
 
@@ -382,7 +382,7 @@ namespace Regiments.BlackBoxTacView
                 for (int i = 0; i < airUnits.Count; i++)
                 {
                     AirUnitCore air = airUnits[i];
-                    if ((object)air == null || !air.coreInit)
+                    if (air == null || !air.coreInit)
                         continue;
 
                     int unitId = GetAirUnitTrackId(air);
@@ -402,13 +402,13 @@ namespace Regiments.BlackBoxTacView
 
                     float hpRatio = 1f;
                     bool isAlive = true;
-                    if ((object)air.damage != null)
+                    if (air.damage != null)
                     {
                         hpRatio = Mathf.Clamp01(air.damage.relHealth);
                         isAlive = !air.damage.isDead;
                     }
 
-                    float suppRatio = ((object)air.suppression != null)
+                    float suppRatio = (air.suppression != null)
                         ? Mathf.Clamp01(air.suppression.relativeSupression)
                         : 0f;
 
@@ -513,7 +513,7 @@ namespace Regiments.BlackBoxTacView
 
         internal void RecordPlatoonDirectHit(PlatoonDamage platoonDmg, ProjectileAssignment assignment, DirectHitData hitData, DamageData result)
         {
-            if (!_isSessionRecording || (object)platoonDmg == null || (object)platoonDmg.platoon == null)
+            if (!_isSessionRecording || platoonDmg == null || platoonDmg.platoon == null)
                 return;
 
             PlatoonCore targetPlt = platoonDmg.platoon;
@@ -567,7 +567,7 @@ namespace Regiments.BlackBoxTacView
 
         internal void RecordPlatoonAreaHit(PlatoonDamage platoonDmg, AreaDamage areaDamage, Vector3 impactPoint, DamageData result)
         {
-            if (!_isSessionRecording || (object)platoonDmg == null || (object)platoonDmg.platoon == null || areaDamage == null)
+            if (!_isSessionRecording || platoonDmg == null || platoonDmg.platoon == null || areaDamage == null)
                 return;
 
             float dmg = (result != null && result.damage > 0f) ? result.damage : areaDamage.damage * 0.25f;
@@ -627,7 +627,7 @@ namespace Regiments.BlackBoxTacView
 
         internal void RecordAirDirectHit(AirUnitDamageController airDmg, ProjectileAssignment assignment, DirectHitData hitData, DamageData result)
         {
-            if (!_isSessionRecording || (object)airDmg == null || (object)airDmg.core == null)
+            if (!_isSessionRecording || airDmg == null || airDmg.core == null)
                 return;
 
             AirUnitCore targetAir = airDmg.core;
@@ -677,7 +677,7 @@ namespace Regiments.BlackBoxTacView
 
         internal void RecordAirAreaHit(AirUnitDamageController airDmg, AreaDamage areaDamage, Vector3 impactPoint, DamageData result)
         {
-            if (!_isSessionRecording || (object)airDmg == null || (object)airDmg.core == null || areaDamage == null)
+            if (!_isSessionRecording || airDmg == null || airDmg.core == null || areaDamage == null)
                 return;
 
             float dmg = (result != null && result.damage > 0f) ? result.damage : areaDamage.damage * 0.25f;
@@ -727,11 +727,11 @@ namespace Regiments.BlackBoxTacView
 
         internal void RecordUnitLoss(UnitCore unit, UnitDeathEventData uded)
         {
-            if (!_isSessionRecording || (object)unit == null)
+            if (!_isSessionRecording || unit == null)
                 return;
 
             PlatoonCore targetPlt = unit.platoon;
-            if ((object)targetPlt == null)
+            if (targetPlt == null)
                 return;
 
             eSides playerSide = ResolvePlayerSide();
@@ -741,7 +741,7 @@ namespace Regiments.BlackBoxTacView
             Vector3 pos3 = unit.cachedPos.sqrMagnitude > 0.01f ? unit.cachedPos : targetPlt.cachedPosition;
 
             bool isHeloKill = targetPlt.targetType == eTargetType.Helo;
-            bool hasFriendlyKillingCmdr = uded != null && (object)uded.killingCmdr != null && uded.killingCmdr.side == playerSide;
+            bool hasFriendlyKillingCmdr = uded != null && uded.killingCmdr != null && uded.killingCmdr.side == playerSide;
             ResolveKillAttribution(
                 targetId,
                 uded != null ? uded.killer : null,
@@ -779,7 +779,7 @@ namespace Regiments.BlackBoxTacView
 
         internal void RecordPlatoonLoss(PlatoonCore plt, PlatoonDeathEventData pded)
         {
-            if (!_isSessionRecording || (object)plt == null)
+            if (!_isSessionRecording || plt == null)
                 return;
 
             // Only record actual combat destruction as PlatoonWiped (ignore Retreated / Undeployed / Removed)
@@ -793,7 +793,7 @@ namespace Regiments.BlackBoxTacView
             Vector3 pos3 = plt.cachedPosition;
             bool isHelo = plt.targetType == eTargetType.Helo;
 
-            bool hasFriendlyKillingCmdr = pded != null && (object)pded.killingCmdr != null && pded.killingCmdr.side == playerSide;
+            bool hasFriendlyKillingCmdr = pded != null && pded.killingCmdr != null && pded.killingCmdr.side == playerSide;
             ResolveKillAttribution(
                 targetId,
                 pded != null ? pded.killer : null,
@@ -831,12 +831,12 @@ namespace Regiments.BlackBoxTacView
 
         internal void RecordAirUnitLoss(AirUnitCore air, AirUnitDeathEventData aded)
         {
-            if (!_isSessionRecording || (object)air == null)
+            if (!_isSessionRecording || air == null)
                 return;
 
             // Only record actual shootdowns, not routine off-map egress
-            bool wasKilled = (aded != null && ((object)aded.killer != null || (object)aded.killingCmdr != null))
-                || ((object)air.damage != null && air.damage.isDead);
+            bool wasKilled = (aded != null && (aded.killer != null || aded.killingCmdr != null))
+                || (air.damage != null && air.damage.isDead);
             if (!wasKilled)
                 return;
 
@@ -846,7 +846,7 @@ namespace Regiments.BlackBoxTacView
             bool wasTargetSpotted = isTargetFriendly || IsAirUnitSpottedByPlayer(air);
             Vector3 pos3 = air.cachedPosition;
 
-            bool hasFriendlyKillingCmdr = aded != null && (object)aded.killingCmdr != null && aded.killingCmdr.side == playerSide;
+            bool hasFriendlyKillingCmdr = aded != null && aded.killingCmdr != null && aded.killingCmdr.side == playerSide;
             ResolveKillAttribution(
                 targetId,
                 aded != null ? aded.killer : null,
@@ -933,7 +933,7 @@ namespace Regiments.BlackBoxTacView
             }
 
             category = defaultCategory;
-            if ((object)explicitKiller != null && explicitKiller.isNotNull)
+            if (explicitKiller != null && explicitKiller.isNotNull)
             {
                 shooterId = GetPlatoonTrackId(explicitKiller);
                 isShooterFriendly = explicitKiller.isPlayerPlatoon || explicitKiller.side == playerSide;
@@ -942,7 +942,7 @@ namespace Regiments.BlackBoxTacView
                 hasOrigin = true;
                 shooterPos = new Float2(kp.x, kp.z);
                 shooterAlt = kp.y;
-                if ((object)explicitKiller.parameters != null)
+                if (explicitKiller.parameters != null)
                 {
                     if (explicitKiller.parameters.isArtillery || explicitKiller.parameters.isMortar)
                         category = eRbbBallisticCategory.HighExplosive;
@@ -972,16 +972,16 @@ namespace Regiments.BlackBoxTacView
             out float shooterAlt)
         {
             PlatoonCore shooterPlt = assignment != null ? assignment.shooter : null;
-            if ((object)shooterPlt == null)
+            if (shooterPlt == null)
                 shooterPlt = fallbackShooterPlt;
 
-            if ((object)shooterPlt != null && shooterPlt.isNotNull)
+            if (shooterPlt != null && shooterPlt.isNotNull)
             {
                 shooterId = GetPlatoonTrackId(shooterPlt);
                 isShooterFriendly = shooterPlt.isPlayerPlatoon || shooterPlt.side == playerSide;
                 wasShooterSpotted = isShooterFriendly || IsPlatoonSpottedByPlayer(shooterPlt);
                 Vector3 sp = shooterPlt.cachedPosition;
-                if (assignment != null && (object)assignment.indivShooter != null && assignment.indivShooter.cachedPos.sqrMagnitude > 0.01f)
+                if (assignment != null && assignment.indivShooter != null && assignment.indivShooter.cachedPos.sqrMagnitude > 0.01f)
                 {
                     sp = assignment.indivShooter.cachedPos;
                 }
@@ -992,7 +992,7 @@ namespace Regiments.BlackBoxTacView
             }
 
             AirUnitCore airShooter = assignment != null ? assignment.airUnitShooter : null;
-            if ((object)airShooter != null)
+            if (airShooter != null)
             {
                 shooterId = GetAirUnitTrackId(airShooter);
                 isShooterFriendly = airShooter.side == playerSide;
@@ -1004,7 +1004,7 @@ namespace Regiments.BlackBoxTacView
                 return;
             }
 
-            if (assignment != null && (object)assignment.projectile != null && assignment.projectile.spawnPosition.sqrMagnitude > 0.01f)
+            if (assignment != null && assignment.projectile != null && assignment.projectile.spawnPosition.sqrMagnitude > 0.01f)
             {
                 shooterId = -1;
                 isShooterFriendly = assignment.shooterSide == playerSide;
@@ -1033,7 +1033,7 @@ namespace Regiments.BlackBoxTacView
                 return eRbbBallisticCategory.AntiAir;
 
             ProjectileCore proj = assignment != null ? assignment.projectile : null;
-            if ((object)proj != null)
+            if (proj != null)
             {
                 if (proj.needsActiveGuidance || proj.movement is ProjectileMover_Guided)
                     return eRbbBallisticCategory.Atgm;
@@ -1041,7 +1041,7 @@ namespace Regiments.BlackBoxTacView
                 if (proj.movement is ProjectileMover_Ballistic_Arty || proj.movement is ProjectileMover_TAArtyBallistic)
                     return eRbbBallisticCategory.HighExplosive;
 
-                if ((object)proj.values != null && proj.values.isIndirect)
+                if (proj.values != null && proj.values.isIndirect)
                     return eRbbBallisticCategory.HighExplosive;
             }
 
@@ -1061,19 +1061,19 @@ namespace Regiments.BlackBoxTacView
         {
             if (assignment != null)
             {
-                if ((object)assignment.tacAid != null)
+                if (assignment.tacAid != null)
                     return true;
                 ProjectileCore proj = assignment.projectile;
-                if ((object)proj != null)
+                if (proj != null)
                 {
                     if (proj.movement is ProjectileMover_Ballistic_Arty || proj.movement is ProjectileMover_TAArtyBallistic)
                         return true;
-                    if ((object)proj.values != null && proj.values.isIndirect)
+                    if (proj.values != null && proj.values.isIndirect)
                         return true;
                 }
             }
 
-            if (areaDamage != null && (object)areaDamage.linkedPlatoon != null && (object)areaDamage.linkedPlatoon.parameters != null)
+            if (areaDamage != null && areaDamage.linkedPlatoon != null && areaDamage.linkedPlatoon.parameters != null)
             {
                 var p = areaDamage.linkedPlatoon.parameters;
                 if (p.isArtillery || p.isMortar)
@@ -1106,7 +1106,7 @@ namespace Regiments.BlackBoxTacView
 
         private static bool IsPlatoonSpottedByPlayer(PlatoonCore plt)
         {
-            if ((object)plt == null)
+            if (plt == null)
                 return false;
             try
             {
@@ -1120,7 +1120,7 @@ namespace Regiments.BlackBoxTacView
 
         private static bool IsAirUnitSpottedByPlayer(AirUnitCore air)
         {
-            if ((object)air == null)
+            if (air == null)
                 return false;
             try
             {
@@ -1134,18 +1134,18 @@ namespace Regiments.BlackBoxTacView
 
         internal static eSides ResolvePlayerSide()
         {
-            if ((object)GameQueries.activePlayer != null)
+            if (GameQueries.activePlayer != null)
                 return GameQueries.activePlayer.side;
             return GameQueries.IsPlayerRed ? eSides.Red : eSides.Blue;
         }
 
         private static eRbbUnitRole ClassifyPlatoonRole(PlatoonCore plt)
         {
-            if ((object)plt == null)
+            if (plt == null)
                 return eRbbUnitRole.Unknown;
 
             PlatoonParameters p = plt.parameters;
-            if ((object)p != null)
+            if (p != null)
             {
                 if (p.isHelicopter || plt.targetType == eTargetType.Helo)
                     return eRbbUnitRole.Helicopter;
@@ -1203,7 +1203,7 @@ namespace Regiments.BlackBoxTacView
                     return eRbbUnitRole.Supply;
             }
 
-            if ((object)p != null)
+            if (p != null)
             {
                 if (p.isMechInf) return eRbbUnitRole.MechanizedInfantry;
                 if (p.isInfOnly || p.hasInfantry) return eRbbUnitRole.Infantry;
@@ -1214,14 +1214,14 @@ namespace Regiments.BlackBoxTacView
 
         private static string ResolvePlatoonCallsign(PlatoonCore plt)
         {
-            if ((object)plt == null)
+            if (plt == null)
                 return "UNIT";
 
             string cs = plt.callsign;
             string model = null;
             try
             {
-                if ((object)plt.parameters != null)
+                if (plt.parameters != null)
                     model = plt.parameters.displayName;
             }
             catch { }
@@ -1237,11 +1237,11 @@ namespace Regiments.BlackBoxTacView
 
         private static string ResolveAirUnitCallsign(AirUnitCore air)
         {
-            if ((object)air == null)
+            if (air == null)
                 return "AIR";
             try
             {
-                if ((object)air.airUnitParameters != null && !string.IsNullOrEmpty(air.airUnitParameters.name))
+                if (air.airUnitParameters != null && !string.IsNullOrEmpty(air.airUnitParameters.name))
                     return air.airUnitParameters.name;
             }
             catch { }
@@ -1274,13 +1274,13 @@ namespace Regiments.BlackBoxTacView
         {
             try
             {
-                if ((object)MapLoadingController.active != null && (object)MapLoadingController.active.activeScene != null)
+                if (MapLoadingController.active != null && MapLoadingController.active.activeScene != null)
                 {
                     string n = MapLoadingController.active.activeScene.internalName;
                     if (!string.IsNullOrWhiteSpace(n))
                         return n;
                 }
-                if ((object)MapInfo.active != null && !string.IsNullOrWhiteSpace(MapInfo.active.mapName))
+                if (MapInfo.active != null && !string.IsNullOrWhiteSpace(MapInfo.active.mapName))
                     return MapInfo.active.mapName;
             }
             catch { }

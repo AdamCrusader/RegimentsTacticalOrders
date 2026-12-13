@@ -601,6 +601,44 @@ namespace RegimentsModSuite.Tests
                 "Button must hide when PostPhaseMenu.Hide() or PostBattleStats FadeGroup is hidden.");
         }
 
+        /// <summary>
+        /// Assertion 7 (Fix Round 2 — UnityEngine.Object Lifetime Guard):
+        /// Verifies no runtime source file in mods/Regiments.BlackBoxTacView/ bypasses Unity's overloaded
+        /// UnityEngine.Object == / != null check via raw (object) reference casts (which evaluate non-null
+        /// on destroyed scene objects and throw MissingReferenceException after battle scene unload).
+        /// </summary>
+        public static void RuntimeFiles_NeverBypassUnityObjectLifetimeWithObjectCast()
+        {
+            string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+            string cursor = baseDir;
+            string modDir = null;
+
+            for (int depth = 0; depth < 8 && !string.IsNullOrEmpty(cursor); depth++)
+            {
+                string candidate = Path.Combine(cursor, "mods", "Regiments.BlackBoxTacView");
+                if (Directory.Exists(candidate))
+                {
+                    modDir = candidate;
+                    break;
+                }
+                DirectoryInfo parent = Directory.GetParent(cursor);
+                cursor = parent != null ? parent.FullName : null;
+            }
+
+            AssertEx.True(modDir != null, $"Could not locate mods/Regiments.BlackBoxTacView from test base directory '{baseDir}'.");
+
+            string[] csFiles = Directory.GetFiles(modDir, "*.cs", SearchOption.AllDirectories);
+            AssertEx.True(csFiles.Length >= 4, "Expected at least 4 C# source files under mods/Regiments.BlackBoxTacView.");
+
+            foreach (string file in csFiles)
+            {
+                string text = File.ReadAllText(file);
+                AssertEx.False(
+                    text.Contains("(object)"),
+                    $"File '{Path.GetFileName(file)}' contains '(object)' cast which can bypass UnityEngine.Object m_CachedPtr lifetime checks.");
+            }
+        }
+
         private static RbbKeyframeChunk BuildSyntheticChunk(int chunkIndex, int platoonCount)
         {
             const int tickCount = 50;

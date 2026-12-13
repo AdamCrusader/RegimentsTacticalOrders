@@ -182,7 +182,7 @@ namespace Regiments.BlackBoxTacView
                 return;
 
             // Review Focus #4: Keep PauseManager strictly locked (silently so no "Paused" modal blocks 3D view)
-            if (IsMidBattlePauseLocked && (object)PauseManager.active != null && !PauseManager.active.isPaused)
+            if (IsMidBattlePauseLocked && PauseManager.active != null && !PauseManager.active.isPaused)
             {
                 PauseManager.active.Pause(true, false);
             }
@@ -332,11 +332,11 @@ namespace Regiments.BlackBoxTacView
             CapturePreTacViewCameraState();
 
             // Review Focus #4: Mid-battle F7 deterministically locks PauseManager & cancels any active order cursor
-            _wasPausedBeforeTacView = (object)PauseManager.active != null && PauseManager.active.isPaused;
+            _wasPausedBeforeTacView = PauseManager.active != null && PauseManager.active.isPaused;
             if (!endOfBattle)
             {
                 IsMidBattlePauseLocked = true;
-                if ((object)PauseManager.active != null && !PauseManager.active.isPaused)
+                if (PauseManager.active != null && !PauseManager.active.isPaused)
                 {
                     PauseManager.active.Pause(true, false);
                 }
@@ -387,7 +387,7 @@ namespace Regiments.BlackBoxTacView
             RestoreVanillaOverlays();
             SyncInjectedEndOfBattleButtons(isInScene: GameQueries.isInScene);
 
-            if (!IsEndOfSessionInScene() && !_wasPausedBeforeTacView && (object)PauseManager.active != null && PauseManager.active.isPaused)
+            if (!IsEndOfSessionInScene() && !_wasPausedBeforeTacView && PauseManager.active != null && PauseManager.active.isPaused)
             {
                 PauseManager.active.Unpause(true);
             }
@@ -396,13 +396,13 @@ namespace Regiments.BlackBoxTacView
 
             if (replayDeferredUnload)
             {
-                if (_deferredUnloadSession && (object)GameController.active != null)
+                if (_deferredUnloadSession && GameController.active != null)
                 {
                     _deferredUnloadSession = false;
                     _deferredUnloadActiveScene = false;
                     GameController.active.UnloadSession();
                 }
-                else if (_deferredUnloadActiveScene && (object)MapLoadingController.active != null)
+                else if (_deferredUnloadActiveScene && MapLoadingController.active != null)
                 {
                     _deferredUnloadActiveScene = false;
                     MapLoadingController.active.UnloadActiveScene();
@@ -550,7 +550,7 @@ namespace Regiments.BlackBoxTacView
                 return;
 
             Camera cam = ResolveMainCamera();
-            if ((object)cam == null)
+            if (cam == null)
                 return;
 
             cam.transform.position = _newsreelCamPos;
@@ -678,7 +678,7 @@ namespace Regiments.BlackBoxTacView
             }
 
             Camera cam = ResolveMainCamera();
-            Vector3 camPos = (object)cam != null ? cam.transform.position : new Vector3(0f, 250f, 0f);
+            Vector3 camPos = cam != null ? cam.transform.position : new Vector3(0f, 250f, 0f);
 
             // 1. Pooled 3D NATO Unit Diamonds + Heading Vectors
             IReadOnlyList<RbbUnitPoseSnapshot> units = _currentSnapshot.Units;
@@ -925,7 +925,7 @@ namespace Regiments.BlackBoxTacView
                 return;
 
             Camera cam = ResolveMainCamera();
-            if ((object)cam == null)
+            if (cam == null)
                 return;
 
             float consoleTopY = vh - 165f;
@@ -1197,13 +1197,13 @@ namespace Regiments.BlackBoxTacView
 
         public void OnPostBattleInfoShown(PostBattleInfoBase postBattleInfo)
         {
-            if ((object)postBattleInfo == null)
+            if (postBattleInfo == null)
                 return;
 
             FadeGroup pbFg = null;
             try
             {
-                if ((object)FadeGroupMarkerManager.active != null)
+                if (FadeGroupMarkerManager.active != null)
                     pbFg = FadeGroupMarkerManager.GetFadeGroup(eCanvasMarkers.PostBattleStats);
             }
             catch { }
@@ -1213,7 +1213,7 @@ namespace Regiments.BlackBoxTacView
 
         public void OnPostPhaseMenuShown(PostPhaseMenu postPhaseMenu)
         {
-            if ((object)postPhaseMenu == null)
+            if (postPhaseMenu == null)
                 return;
 
             FadeGroup ppFg = null;
@@ -1231,24 +1231,28 @@ namespace Regiments.BlackBoxTacView
         {
             try
             {
-                if (slot != null || (object)root == null)
+                if (slot == null)
+                    slot = null;
+                if (slotFadeGroup == null)
+                    slotFadeGroup = null;
+                if (slot != null || root == null)
                     return;
 
-                FadeGroup fg = (object)explicitFadeGroup != null
+                FadeGroup fg = explicitFadeGroup != null
                     ? explicitFadeGroup
                     : (root.GetComponentInChildren<FadeGroup>(includeInactive: true) ?? root.GetComponentInParent<FadeGroup>());
-                Transform hostParent = (object)fg != null ? fg.transform : root;
+                Transform hostParent = fg != null ? fg.transform : root;
 
                 Button templateBtn = root.GetComponentInChildren<Button>(includeInactive: true);
-                if ((object)templateBtn == null && (object)hostParent != (object)root)
+                if (templateBtn == null && hostParent != root)
                 {
                     templateBtn = hostParent.GetComponentInChildren<Button>(includeInactive: true);
                 }
-                if ((object)templateBtn == null && (object)root.parent != null)
+                if (templateBtn == null && root.parent != null)
                 {
                     templateBtn = root.parent.GetComponentInChildren<Button>(includeInactive: true);
                 }
-                if ((object)templateBtn == null)
+                if (templateBtn == null)
                     return;
 
                 GameObject clone = Instantiate(templateBtn.gameObject, hostParent);
@@ -1259,7 +1263,7 @@ namespace Regiments.BlackBoxTacView
                 for (int i = 0; i < behaviours.Length; i++)
                 {
                     MonoBehaviour mb = behaviours[i];
-                    if ((object)mb == null)
+                    if (mb == null)
                         continue;
                     if (mb is Button || mb is Image || mb is TMP_Text || mb is Text)
                         continue;
@@ -1309,7 +1313,7 @@ namespace Regiments.BlackBoxTacView
                     isEndOfSession: IsEndOfSessionInScene(),
                     isTacViewActive: IsTacViewActive,
                     isHudHidden: IsHudHiddenByPlayer(),
-                    isParentPanelVisible: (object)fg == null || fg.isVisible);
+                    isParentPanelVisible: fg == null || fg.isVisible);
                 clone.SetActive(showNow);
                 slot = clone;
                 BlackBoxPlugin.Log?.LogInfo($"[{BlackBoxPlugin.PluginName}] Injected [INSPECT 3D TACVIEW (F7)] button inside end-of-battle FadeGroup.");
@@ -1325,30 +1329,58 @@ namespace Regiments.BlackBoxTacView
             bool isEndOfSession = isInScene && IsEndOfSessionInScene();
             bool hudHidden = isInScene && IsHudHiddenByPlayer();
 
-            if ((object)_injectedPostBattleButtonGo != null)
+            SyncSingleInjectedButtonSlot(
+                isInScene: isInScene,
+                isEndOfSession: isEndOfSession,
+                hudHidden: hudHidden,
+                slotGo: ref _injectedPostBattleButtonGo,
+                slotFg: ref _injectedPostBattleFadeGroup);
+
+            SyncSingleInjectedButtonSlot(
+                isInScene: isInScene,
+                isEndOfSession: isEndOfSession,
+                hudHidden: hudHidden,
+                slotGo: ref _injectedPostPhaseButtonGo,
+                slotFg: ref _injectedPostPhaseFadeGroup);
+        }
+
+        private static void SyncSingleInjectedButtonSlot(
+            bool isInScene,
+            bool isEndOfSession,
+            bool hudHidden,
+            ref GameObject slotGo,
+            ref FadeGroup slotFg)
+        {
+            if (slotFg == null)
             {
-                bool parentVisible = (object)_injectedPostBattleFadeGroup == null || _injectedPostBattleFadeGroup.isVisible;
-                bool shouldShow = BlackBoxLifecycleGuards.ShouldShowInjectedEndOfBattleButton(
-                    isInScene: isInScene,
-                    isEndOfSession: isEndOfSession,
-                    isTacViewActive: IsTacViewActive,
-                    isHudHidden: hudHidden,
-                    isParentPanelVisible: parentVisible);
-                if (_injectedPostBattleButtonGo.activeSelf != shouldShow)
-                    _injectedPostBattleButtonGo.SetActive(shouldShow);
+                slotFg = null;
             }
 
-            if ((object)_injectedPostPhaseButtonGo != null)
+            if (slotGo == null)
             {
-                bool parentVisible = (object)_injectedPostPhaseFadeGroup == null || _injectedPostPhaseFadeGroup.isVisible;
-                bool shouldShow = BlackBoxLifecycleGuards.ShouldShowInjectedEndOfBattleButton(
-                    isInScene: isInScene,
-                    isEndOfSession: isEndOfSession,
-                    isTacViewActive: IsTacViewActive,
-                    isHudHidden: hudHidden,
-                    isParentPanelVisible: parentVisible);
-                if (_injectedPostPhaseButtonGo.activeSelf != shouldShow)
-                    _injectedPostPhaseButtonGo.SetActive(shouldShow);
+                slotGo = null;
+                slotFg = null;
+                return;
+            }
+
+            if (!isInScene)
+            {
+                if (slotGo.activeSelf)
+                    slotGo.SetActive(false);
+                return;
+            }
+
+            bool parentVisible = slotFg == null || slotFg.isVisible;
+            bool shouldShow = BlackBoxLifecycleGuards.ShouldShowInjectedEndOfBattleButton(
+                isInScene: true,
+                isEndOfSession: isEndOfSession,
+                isTacViewActive: IsTacViewActive,
+                isHudHidden: hudHidden,
+                isParentPanelVisible: parentVisible);
+
+            if (slotGo.activeSelf != shouldShow)
+            {
+                slotGo.SetActive(shouldShow);
             }
         }
 
@@ -1360,10 +1392,10 @@ namespace Regiments.BlackBoxTacView
 
             try
             {
-                if ((object)FadeGroupMarkerManager.active != null)
+                if (FadeGroupMarkerManager.active != null)
                 {
                     FadeGroup hudFg = FadeGroupMarkerManager.GetFadeGroup(eCanvasMarkers.PlayerHUD);
-                    if ((object)hudFg != null && hudFg.isVisible)
+                    if (hudFg != null && hudFg.isVisible)
                     {
                         hudFg.ForceSwitch(false);
                         _hidPlayerHudFadeGroup = true;
@@ -1372,7 +1404,7 @@ namespace Regiments.BlackBoxTacView
                     if (endOfBattle)
                     {
                         FadeGroup pbFg = FadeGroupMarkerManager.GetFadeGroup(eCanvasMarkers.PostBattleStats);
-                        if ((object)pbFg != null && pbFg.isVisible)
+                        if (pbFg != null && pbFg.isVisible)
                         {
                             pbFg.ForceSwitch(false);
                             _hidPostBattleFadeGroup = true;
@@ -1386,11 +1418,11 @@ namespace Regiments.BlackBoxTacView
             {
                 try
                 {
-                    if ((object)PostPhaseMenu.active != null)
+                    if (PostPhaseMenu.active != null)
                     {
                         FieldInfo fi = typeof(PostPhaseMenu).GetField("fcg", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
                         FadeGroup pfg = fi?.GetValue(PostPhaseMenu.active) as FadeGroup;
-                        if ((object)pfg != null && pfg.isVisible)
+                        if (pfg != null && pfg.isVisible)
                         {
                             pfg.ForceSwitch(false);
                             _hidPostPhaseFadeGroup = true;
@@ -1409,7 +1441,8 @@ namespace Regiments.BlackBoxTacView
                 try
                 {
                     FadeGroup hudFg = FadeGroupMarkerManager.GetFadeGroup(eCanvasMarkers.PlayerHUD);
-                    hudFg?.ForceSwitch(true);
+                    if (hudFg != null)
+                        hudFg.ForceSwitch(true);
                 }
                 catch { }
             }
@@ -1420,7 +1453,8 @@ namespace Regiments.BlackBoxTacView
                 try
                 {
                     FadeGroup fg = FadeGroupMarkerManager.GetFadeGroup(eCanvasMarkers.PostBattleStats);
-                    fg?.ForceSwitch(true);
+                    if (fg != null)
+                        fg.ForceSwitch(true);
                 }
                 catch { }
             }
@@ -1430,11 +1464,12 @@ namespace Regiments.BlackBoxTacView
                 _hidPostPhaseFadeGroup = false;
                 try
                 {
-                    if ((object)PostPhaseMenu.active != null)
+                    if (PostPhaseMenu.active != null)
                     {
                         FieldInfo fi = typeof(PostPhaseMenu).GetField("fcg", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
                         FadeGroup pfg = fi?.GetValue(PostPhaseMenu.active) as FadeGroup;
-                        pfg?.ForceSwitch(true);
+                        if (pfg != null)
+                            pfg.ForceSwitch(true);
                     }
                 }
                 catch { }
@@ -1447,7 +1482,7 @@ namespace Regiments.BlackBoxTacView
                 return false;
 
             // Review Focus #1: Keep MapScenesUnloader's 3D terrain scenes loaded while inspecting TacView
-            bool hasLoadedMapScenes = (object)MapScenesUnloader.active == null || GameQueries.isInScene;
+            bool hasLoadedMapScenes = MapScenesUnloader.active == null || GameQueries.isInScene;
             if (!hasLoadedMapScenes)
                 return false;
 
@@ -1468,7 +1503,7 @@ namespace Regiments.BlackBoxTacView
         {
             _savedCamera = default;
             Camera cam = ResolveMainCamera();
-            if ((object)cam == null)
+            if (cam == null)
                 return;
 
             _savedCamera.Valid = true;
@@ -1477,7 +1512,7 @@ namespace Regiments.BlackBoxTacView
             _savedCamera.FieldOfView = cam.fieldOfView;
 
             RegimentsCameraController regCam = RegimentsCameraController.active;
-            if ((object)regCam != null && FiDesiredPos != null && FiDesiredRot != null)
+            if (regCam != null && FiDesiredPos != null && FiDesiredRot != null)
             {
                 try
                 {
@@ -1493,7 +1528,7 @@ namespace Regiments.BlackBoxTacView
             }
 
             RegimentsCameraFocus focus = RegimentsCameraFocus.active;
-            if ((object)focus != null && FiFocusPos != null && FiPrevFocusPos != null)
+            if (focus != null && FiFocusPos != null && FiPrevFocusPos != null)
             {
                 try
                 {
@@ -1511,7 +1546,7 @@ namespace Regiments.BlackBoxTacView
                 return;
 
             Camera cam = ResolveMainCamera();
-            if ((object)cam != null)
+            if (cam != null)
             {
                 cam.transform.position = _savedCamera.Position;
                 cam.transform.rotation = _savedCamera.Rotation;
@@ -1519,7 +1554,7 @@ namespace Regiments.BlackBoxTacView
             }
 
             RegimentsCameraFocus focus = RegimentsCameraFocus.active;
-            if (_savedCamera.HasFocusFields && (object)focus != null)
+            if (_savedCamera.HasFocusFields && focus != null)
             {
                 try
                 {
@@ -1530,7 +1565,7 @@ namespace Regiments.BlackBoxTacView
             }
 
             RegimentsCameraController regCam = RegimentsCameraController.active;
-            if (_savedCamera.HasRegCamFields && (object)regCam != null)
+            if (_savedCamera.HasRegCamFields && regCam != null)
             {
                 try
                 {
@@ -1557,17 +1592,27 @@ namespace Regiments.BlackBoxTacView
             _hidPlayerHudFadeGroup = false;
             _hidPostBattleFadeGroup = false;
             _hidPostPhaseFadeGroup = false;
+
+            if (_injectedPostBattleButtonGo == null)
+                _injectedPostBattleButtonGo = null;
+            if (_injectedPostBattleFadeGroup == null)
+                _injectedPostBattleFadeGroup = null;
+            if (_injectedPostPhaseButtonGo == null)
+                _injectedPostPhaseButtonGo = null;
+            if (_injectedPostPhaseFadeGroup == null)
+                _injectedPostPhaseFadeGroup = null;
+
             HideAllPooled3DLines();
         }
 
         private static bool IsEndOfSessionInScene()
         {
-            return GameQueries.isInScene && (object)GameController.active != null && GameController.active.isEndOfSession;
+            return GameQueries.isInScene && GameController.active != null && GameController.active.isEndOfSession;
         }
 
         private static bool IsHudHiddenByPlayer()
         {
-            return (object)ToggleGUIUserAction.active != null
+            return ToggleGUIUserAction.active != null
                 && ToggleGUIUserAction.active.currentMode == ToggleGUIUserAction.eGUIToggleModes.None;
         }
 
@@ -1576,16 +1621,16 @@ namespace Regiments.BlackBoxTacView
             Camera cam = null;
             try
             {
-                if ((object)CameraMarkerManager.active != null)
+                if (CameraMarkerManager.active != null)
                     cam = CameraMarkerManager.GetCamera(eCameraMarkers.Main, allowFail: true);
             }
             catch { }
 
-            if ((object)cam == null && (object)RegimentsCameraController.active != null)
+            if (cam == null && RegimentsCameraController.active != null)
                 cam = RegimentsCameraController.active.camera;
-            if ((object)cam == null && (object)CineCameraController.active != null)
+            if (cam == null && CineCameraController.active != null)
                 cam = CineCameraController.active.camera;
-            if ((object)cam == null)
+            if (cam == null)
                 cam = Camera.main;
 
             return cam;
