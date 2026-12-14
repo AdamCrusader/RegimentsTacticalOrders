@@ -1,8 +1,11 @@
+using System.Runtime.CompilerServices;
 using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
 using HarmonyLib;
 using UnityEngine;
+
+[assembly: InternalsVisibleTo("RegimentsModSuite.Tests")]
 
 namespace RegimentsTacticalOrders
 {
@@ -11,7 +14,7 @@ namespace RegimentsTacticalOrders
     {
         public const string PluginGuid = "com.regiments.tacticalorders";
         public const string PluginName = "Regiments Tactical Orders";
-        public const string PluginVersion = "2.5.2";
+        public const string PluginVersion = "3.0.0";
 
         public static ManualLogSource Log { get; private set; }
         public static Plugin Instance { get; private set; }
@@ -83,6 +86,14 @@ namespace RegimentsTacticalOrders
         public static ConfigEntry<KeyCode> TotSyncArmHotkey { get; private set; }
         public static ConfigEntry<KeyCode> BoundingOverwatchHotkey { get; private set; }
         public static ConfigEntry<bool> EnableTotSync { get; private set; }
+
+        // v3.0.0 AirLand Battle & Designer's Cut (Air-Assault NOE, Convoy Drill, Backlight Snap, SHORAD WEZ Ambush)
+        public static ConfigEntry<KeyCode> AirAssaultHotkey { get; private set; }
+        public static ConfigEntry<KeyCode> ConvoyDrillHotkey { get; private set; }
+        public static ConfigEntry<bool> EnableConvoySpacing { get; private set; }
+        public static ConfigEntry<KeyCode> BacklightSnapHotkey { get; private set; }
+        public static ConfigEntry<bool> BacklightSnapEnabled { get; private set; }
+        public static ConfigEntry<float> AaAmbushEngageFraction { get; private set; }
 
         public static ConfigEntry<bool> DebugLogging { get; private set; }
 
@@ -411,6 +422,42 @@ namespace RegimentsTacticalOrders
                 true,
                 "Enable Time-on-Target (TOT) Smoke & Assault synchronization (WaitForTotCommand pre-hold synchronized to Smoke bloom or Lethal HE/Air salvo completion outside the Blast Safe Line).");
 
+            AirAssaultHotkey = Config.Bind(
+                "Hotkeys",
+                "AirAssaultInsertionKey",
+                KeyCode.N,
+                "Hotkey (N) to plot AirLand Battle Helicopter Air-Assault NOE Insertion & Auto-RTB.");
+
+            ConvoyDrillHotkey = Config.Bind(
+                "Hotkeys",
+                "RoadMarchConvoyDrillKey",
+                KeyCode.Semicolon,
+                "Hotkey (;) to issue Multi-Platoon Road-March Convoy & Contact Battle-Drill.");
+
+            EnableConvoySpacing = Config.Bind(
+                "SmartOrders",
+                "EnableConvoySpacing",
+                true,
+                "Enable Multi-Platoon 300m Road-March Convoy Spacing & Under-Actual-Fire Road Scatter (;).");
+
+            BacklightSnapHotkey = Config.Bind(
+                "Hotkeys",
+                "ReverseSlopeBacklightSnapKey",
+                KeyCode.M,
+                "Hotkey (M) to toggle Backlight Flare Aim-Snap while placing Illumination Tactical Aids.");
+
+            BacklightSnapEnabled = Config.Bind(
+                "SmartOrders",
+                "EnableBacklightFlareAimSnap",
+                true,
+                "Enable Backlight Flare Aim-Snap (default ON; press M to toggle or hold Alt) to offset Illumination Tactical Aids ~200m behind spotted enemies while protecting non-thermal friendly stealth.");
+
+            AaAmbushEngageFraction = Config.Bind(
+                "SmartOrders",
+                "AaAmbushEngageRangeFraction",
+                0.78f,
+                "Engagement range fraction (0.50 to 0.95, default 0.78) of maximum AA weapon range used by SHORAD / SAM Radar-Off Ambush (WEZ) before unmasking fire.");
+
             DebugLogging = Config.Bind(
                 "Debug",
                 "EnableDebugLogging",
@@ -418,11 +465,15 @@ namespace RegimentsTacticalOrders
                 "Log detailed state transitions and performance telemetry for tactical orders to BepInEx/LogOutput.log.");
 
             TacticalEventBus.EnsureInitialized();
+            _ = ConvoySpacingManager.EnsureInstance();
+            _ = NightIllumDirector.EnsureInstance();
+            _ = AaAmbushController.EnsureInstance();
 
             _harmony = new Harmony(PluginGuid);
             _harmony.PatchAll();
+            HarmonyPatchSelfCheck.VerifyAndLog(_harmony, Log, PluginName, expectedMinPatches: 20);
 
-            Log.LogInfo($"{PluginName} v{PluginVersion} loaded! Hotkeys: Spot/Masked = {SpotPullBackHotkey.Value}/{MaskedMoveHotkey.Value}, Shoot&Scoot/Bound = {ShootAndScootHotkey.Value}/{BoundingOverwatchHotkey.Value}, Resupply = {ResupplyReturnHotkey.Value}, TOT Sync = {TotSyncArmHotkey.Value}, Overlay = {VisionOverlayHotkey.Value}, Options = {VisionOverlayOptionsHotkey.Value}, Speed = {SpeedDownHotkey.Value}/{SpeedUpHotkey.Value}/{SlowMoToggleHotkey.Value}, Crisis = {CrisisJumpHotkey.Value}");
+            Log.LogInfo($"{PluginName} v{PluginVersion} loaded! Hotkeys: Spot/Masked = {SpotPullBackHotkey.Value}/{MaskedMoveHotkey.Value}, Shoot&Scoot/Bound = {ShootAndScootHotkey.Value}/{BoundingOverwatchHotkey.Value}, Resupply = {ResupplyReturnHotkey.Value}, TOT Sync = {TotSyncArmHotkey.Value}, AirAssault = {AirAssaultHotkey.Value}, Convoy = {ConvoyDrillHotkey.Value}, Backlight = {BacklightSnapHotkey.Value}, Overlay = {VisionOverlayHotkey.Value}, Options = {VisionOverlayOptionsHotkey.Value}, Speed = {SpeedDownHotkey.Value}/{SpeedUpHotkey.Value}/{SlowMoToggleHotkey.Value}, Crisis = {CrisisJumpHotkey.Value}");
         }
 
         public static void SaveConfig()

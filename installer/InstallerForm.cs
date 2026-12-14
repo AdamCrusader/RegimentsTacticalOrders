@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -62,6 +63,8 @@ namespace RegimentsTacticalOrders.Installer
         private readonly Label _statusTextLabel;
         private readonly Label _feedbackBanner;
         private readonly CheckBox _removeConfigCheck;
+        private readonly Dictionary<string, CheckBox> _companionChecks = new Dictionary<string, CheckBox>(StringComparer.OrdinalIgnoreCase);
+        private string _lastSyncedCompanionRoot;
         private readonly Button _installButton;
         private readonly Button _uninstallButton;
         private readonly Button _browseButton;
@@ -95,7 +98,7 @@ namespace RegimentsTacticalOrders.Installer
             Text = $"Regiments Tactical Orders Setup (v{ModInstallerService.BundledModVersion})";
             AutoScaleDimensions = new SizeF(96F, 96F);
             AutoScaleMode = AutoScaleMode.Dpi;
-            ClientSize = new Size(600, 420);
+            ClientSize = new Size(600, 562);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
@@ -223,6 +226,39 @@ namespace RegimentsTacticalOrders.Installer
             statusCard.Controls.Add(saveNote);
             Controls.Add(statusCard);
 
+            // Optional Companion Mods Card (Winds of Change Suite)
+            var companionsCard = new Panel
+            {
+                Location = new Point(22, 284),
+                Size = new Size(556, 128),
+                BackColor = CardBg,
+                BorderStyle = BorderStyle.FixedSingle
+            };
+            companionsCard.Controls.Add(CreateLabel(
+                "Optional Companion Mods (Winds of Change Suite — 100% Independent):",
+                _sectionFont,
+                TextPrimary,
+                new Point(14, 10)));
+
+            int compY = 34;
+            foreach (CompanionModDescriptor comp in ModInstallerService.CompanionMods)
+            {
+                var cb = new CheckBox
+                {
+                    Text = comp.DisplayName,
+                    Font = _bodyFont,
+                    ForeColor = TextPrimary,
+                    UseMnemonic = false,
+                    AutoSize = true,
+                    Location = new Point(16, compY),
+                    Checked = true
+                };
+                _companionChecks[comp.Id] = cb;
+                companionsCard.Controls.Add(cb);
+                compY += 22;
+            }
+            Controls.Add(companionsCard);
+
             // Uninstall Config Checkbox
             _removeConfigCheck = new CheckBox
             {
@@ -231,7 +267,7 @@ namespace RegimentsTacticalOrders.Installer
                 ForeColor = TextMuted,
                 UseMnemonic = false,
                 AutoSize = true,
-                Location = new Point(24, 286),
+                Location = new Point(24, 424),
                 Checked = false
             };
             Controls.Add(_removeConfigCheck);
@@ -244,21 +280,21 @@ namespace RegimentsTacticalOrders.Installer
                 ForeColor = TextMuted,
                 UseMnemonic = false,
                 AutoSize = false,
-                Location = new Point(22, 318),
+                Location = new Point(22, 454),
                 Size = new Size(556, 36)
             };
             Controls.Add(_feedbackBanner);
 
             // Action Buttons
-            _installButton = CreateStyledButton("Install Mod", new Point(22, 364), new Size(210, 38), AccentGreen, Color.White, _boldButtonFont);
+            _installButton = CreateStyledButton("Install Mod", new Point(22, 504), new Size(210, 38), AccentGreen, Color.White, _boldButtonFont);
             _installButton.Click += OnInstallClicked;
             Controls.Add(_installButton);
 
-            _uninstallButton = CreateStyledButton("Uninstall Mod", new Point(244, 364), new Size(160, 38), ButtonSecondaryBg, TextPrimary, _sectionFont);
+            _uninstallButton = CreateStyledButton("Uninstall Mod", new Point(244, 504), new Size(160, 38), ButtonSecondaryBg, TextPrimary, _sectionFont);
             _uninstallButton.Click += OnUninstallClicked;
             Controls.Add(_uninstallButton);
 
-            _closeButton = CreateStyledButton("Close", new Point(484, 364), new Size(94, 38), ButtonSecondaryBg, TextPrimary, _bodyFont);
+            _closeButton = CreateStyledButton("Close", new Point(484, 504), new Size(94, 38), ButtonSecondaryBg, TextPrimary, _bodyFont);
             _closeButton.Click += (_, __) => Close();
             Controls.Add(_closeButton);
 
@@ -293,6 +329,17 @@ namespace RegimentsTacticalOrders.Installer
                 _boldButtonFont?.Dispose();
             }
             base.Dispose(disposing);
+        }
+
+        private List<string> GetSelectedCompanionIds()
+        {
+            var selected = new List<string>();
+            foreach (var kvp in _companionChecks)
+            {
+                if (kvp.Value.Checked)
+                    selected.Add(kvp.Key);
+            }
+            return selected;
         }
 
         private static Label CreateLabel(string text, Font font, Color foreColor, Point location)
@@ -362,7 +409,7 @@ namespace RegimentsTacticalOrders.Installer
             OperationResult res;
             try
             {
-                res = _service.InstallOrUpdate(normalized);
+                res = _service.InstallOrUpdate(normalized, GetSelectedCompanionIds());
             }
             finally
             {
@@ -501,6 +548,21 @@ namespace RegimentsTacticalOrders.Installer
             _validationLabel.Text = "✓ " + validation.ValidationMessage;
 
             InstallState state = _service.InspectInstallState(validation.RootPath);
+            if (!string.Equals(_lastSyncedCompanionRoot, validation.RootPath, StringComparison.OrdinalIgnoreCase))
+            {
+                _lastSyncedCompanionRoot = validation.RootPath;
+                if (state.HasMod)
+                {
+                    var installedSet = new HashSet<string>(state.InstalledCompanionIds, StringComparer.OrdinalIgnoreCase);
+                    foreach (var kvp in _companionChecks)
+                        kvp.Value.Checked = installedSet.Contains(kvp.Key);
+                }
+                else
+                {
+                    foreach (var kvp in _companionChecks)
+                        kvp.Value.Checked = true;
+                }
+            }
             _installButton.Enabled = true;
 
             if (state.HasMod && state.HasBepInEx)

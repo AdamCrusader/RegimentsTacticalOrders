@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>RegimentsModSuite.Tests</AssemblyName>
+    <RootNamespace>RegimentsModSuite.Tests</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <DebugType>portable</DebugType>
+    <Prefer32Bit>false</Prefer32Bit>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\Core\Primitives\Float2.cs" Link="Primitives\Float2.cs" />
+    <Compile Include="..\..\Core\ModHotkeyRegistry.cs" Link="Core\ModHotkeyRegistry.cs" />
+    <Compile Include="..\..\Orders\AirAssaultSolver.cs" Link="Orders\AirAssaultSolver.cs" />
+    <Compile Include="..\..\Orders\ConvoyDrillSolver.cs" Link="Orders\ConvoyDrillSolver.cs" />
+    <Compile Include="..\..\Orders\AaAmbushLogic.cs" Link="Orders\AaAmbushLogic.cs" />
+    <Compile Include="..\..\Recon\NightIllumMath.cs" Link="Recon\NightIllumMath.cs" />
+    <Compile Include="..\..\mods\Regiments.BlackBoxTacView\Core\RbbTelemetryCodec.cs" Link="BlackBoxTacView\RbbTelemetryCodec.cs" />
+    <Compile Include="..\..\mods\Regiments.BlackBoxTacView\Core\NewsreelDirectorLogic.cs" Link="BlackBoxTacView\NewsreelDirectorLogic.cs" />
+    <Compile Include="..\..\mods\Regiments.RedStormRadioNet\Core\RadioTrafficScheduler.cs" Link="Phase2B\RadioTrafficScheduler.cs" />
+    <Compile Include="..\..\mods\Regiments.RedStormRadioNet\Core\RadioAudioCatalogAndMath.cs" Link="Phase2B\RadioAudioCatalogAndMath.cs" />
+    <Compile Include="..\..\mods\Regiments.XODoctrineAI\Core\FlankScreenSopBrain.cs" Link="Phase2C\FlankScreenSopBrain.cs" />
+    <Compile Include="..\..\mods\Regiments.XODoctrineAI\Core\EnemyDoctrinePlanner.cs" Link="Phase2C\EnemyDoctrinePlanner.cs" />
+    <Compile Include="..\..\mods\Regiments.OperationalTheater\Core\TheaterGraphEngine.cs" Link="Phase2D\TheaterGraphEngine.cs" />
+    <Compile Include="..\..\mods\Regiments.OperationalTheater\Core\TheaterSidecarStore.cs" Link="Phase2D\TheaterSidecarStore.cs" />
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+  </ItemGroup>
+
+</Project>

@@ -10,4 +10,6 @@ Release/
 *.user
 *.suo
 *.log
+__pycache__/
+*.pyc
 Directory.Build.props.user
