@@ -208,7 +208,7 @@ namespace RegimentsTacticalOrders
                 return nearestThreat.cachedPosition;
 
             float distToFinal = Vector3.Distance(fromPos._XZ(), finalObjective._XZ());
-            float probeDist = Mathf.Clamp(distToFinal, 380f, 680f);
+            float probeDist = Mathf.Clamp(distToFinal, 720f, 1150f);
             return MapHeightQueries.GetCoarseAlignedPosition(fromPos + fwd * probeDist, onlyPositive: true);
         }
 
@@ -387,27 +387,40 @@ namespace RegimentsTacticalOrders
                 if (ow == null || !ow.isNotNull || ow.isRetreating)
                     continue;
 
-                // Already moving to reposition or already engaging/seeing the threat -> don't interrupt!
+                // Already moving to reposition or already engaging the threat -> don't interrupt!
                 if (ow.movement != null && !ow.movement.IsDestinationReached())
                     continue;
                 if (ow.status != null && ow.status.attackingStatus.isActive)
                     continue;
-                if (ow.vision != null && ow.vision.HasLOS(threat))
-                    continue;
-                if (HasClear3DOverwatchLOS(ow, ow.cachedPosition, threat.cachedPosition))
+
+                float curDistToThreat = Vector3.Distance(ow.cachedPositionXZ, threat.cachedPositionXZ);
+                float ourDirectRange = Mathf.Max(550f, TacticalMath.GetOurDirectWeaponRangeVs(ow, threat));
+                bool inWeaponRange = curDistToThreat <= ourDirectRange * 0.94f;
+                bool hasCurrentLos = (ow.vision != null && ow.vision.HasLOS(threat))
+                    || HasClear3DOverwatchLOS(ow, ow.cachedPosition, threat.cachedPosition);
+
+                // Only stay put if Overwatch BOTH sees the threat AND is within effective direct-fire weapon range to support the bounder!
+                if (hasCurrentLos && inWeaponRange)
                     continue;
 
-                // Overwatch platoon is sitting BLIND behind cover while teammates are in contact!
-                // Pull it forward/sideways (50m..180m) onto the nearest reachable clear-LOS firing position toward the threat!
+                // Overwatch platoon is either BLIND behind cover OR too far back to shoot at what is engaging the bounding element!
+                // Pull it forward into effective direct-fire range & clear 3D LOS toward the threat.
                 Vector3 toThreat = threat.cachedPositionXZ - ow.cachedPositionXZ;
                 toThreat.y = 0f;
                 Vector3 dirToThreat = toThreat.sqrMagnitude > 1f ? toThreat.normalized : fwd;
                 Vector3 sideToThreat = new Vector3(dirToThreat.z, 0f, -dirToThreat.x);
 
+                float rangeShortfall = Mathf.Max(0f, curDistToThreat - ourDirectRange * 0.88f);
+                float minForwardStep = Mathf.Clamp(rangeShortfall + 65f, 65f, 420f);
+                float[] stepFwds = {
+                    minForwardStep,
+                    Mathf.Min(minForwardStep + 75f, 480f),
+                    Mathf.Min(minForwardStep + 150f, 540f),
+                    Mathf.Min(minForwardStep + 230f, 620f)
+                };
+                float[] stepLats = { 0f, -55f, 55f, -110f, 110f };
                 Vector3 bestFiringPos = Vector3.zero;
                 float bestScore = float.MinValue;
-                float[] stepFwds = { 65f, 115f, 165f, 210f };
-                float[] stepLats = { 0f, -55f, 55f, -110f, 110f };
                 Bounds playBounds = MapInfo.GetPlayBounds();
 
                 for (int sf = 0; sf < stepFwds.Length; sf++)
@@ -428,9 +441,9 @@ namespace RegimentsTacticalOrders
 
                         float distMove = Vector3.Distance(ow.cachedPositionXZ, cand._XZ());
                         float distToEnemy = Vector3.Distance(cand._XZ(), threat.cachedPositionXZ);
-                        float ourRange = TacticalMath.GetOurDirectWeaponRangeVs(ow, threat);
-                        float score = 500f - distMove * 1.4f + (cand.y - ow.cachedPosition.y) * 5f;
-                        if (distToEnemy <= ourRange) score += 220f;
+                        float score = 500f - distMove * 1.1f + (cand.y - ow.cachedPosition.y) * 5f;
+                        if (distToEnemy <= ourDirectRange * 0.94f) score += 380f;
+                        else score -= (distToEnemy - ourDirectRange * 0.94f) * 1.5f;
 
                         if (score > bestScore)
                         {
@@ -439,8 +452,8 @@ namespace RegimentsTacticalOrders
                         }
                     }
 
-                    if (bestScore > float.MinValue)
-                        break; // Prefer shortest move that achieves direct LOS!
+                    if (bestScore > 650f)
+                        break; // Prefer shortest move that achieves BOTH clear LOS and effective weapon range!
                 }
 
                 if (bestScore > float.MinValue)
@@ -861,14 +874,30 @@ namespace RegimentsTacticalOrders
             List<Vector3> outCrests)
         {
             outCrests.Clear();
-            const float BoundStepMeters = 420f;
-            int numLegs = Mathf.Clamp(Mathf.CeilToInt(totalDist / BoundStepMeters), 1, 8);
+            // Doctrine-accurate bound spacing: keep separation <= ~24% of minimum direct-fire range (220m..340m)
+            // so the stationary Overwatch element always projects 70%+ of its gun & optic range FAR PAST the bounding unit!
+            float minDirectRange = float.MaxValue;
+            for (int i = 0; i < group.Count; i++)
+            {
+                PlatoonCore p = group[i];
+                if (p != null && p.isNotNull)
+                {
+                    float r = TacticalMath.GetOurDirectWeaponRangeVs(p, null);
+                    if (r > 100f && r < minDirectRange)
+                        minDirectRange = r;
+                }
+            }
+            if (minDirectRange == float.MaxValue)
+                minDirectRange = 1200f;
+
+            float boundStepMeters = Mathf.Clamp(minDirectRange * 0.24f, 220f, 340f);
+            int numLegs = Mathf.Clamp(Mathf.CeilToInt(totalDist / boundStepMeters), 1, 20);
             PlatoonCore samplePlt = group[0];
 
             Vector3 prevPt = startCenter;
-            // Crest 0: immediate nearby firing crest / forward edge (~140m ahead of start) for initial Element B overwatch
+            // Crest 0: immediate nearby firing crest / forward edge (~120m ahead of start) for initial Element B overwatch
             Vector3 initNominal = MapHeightQueries.GetAlignedPosition(
-                startCenter + axisDir * Mathf.Min(160f, totalDist * 0.30f),
+                startCenter + axisDir * Mathf.Min(120f, totalDist * 0.25f),
                 onlyPositive: true);
             outCrests.Add(ResolveBestBoundPoint(group, samplePlt, startCenter, initNominal, axisDir));
             prevPt = outCrests[0];

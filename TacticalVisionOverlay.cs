@@ -3551,7 +3551,9 @@ namespace RegimentsTacticalOrders
             float fullW = 492f;
             float compactW = 374f;
             float rightMargin = 6f;
-            float bannerBottom = vh - 344f;
+            int modDeckRows = Mathf.Clamp(ModColumnAligner.CurrentVisibleRowCount, 1, 3);
+            float deckClearance = modDeckRows <= 1 ? 294f : (modDeckRows == 2 ? 352f : 412f);
+            float bannerBottom = vh - deckClearance;
 
             Vector2 guiMouse = new Vector2(Input.mousePosition.x / uiScale, (Screen.height - Input.mousePosition.y) / uiScale);
             Rect hoverZone = new Rect(vw - fullW - rightMargin - 4f, bannerBottom - 44f, fullW + 8f, 48f);

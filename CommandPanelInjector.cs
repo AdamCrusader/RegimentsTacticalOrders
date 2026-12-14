@@ -1160,7 +1160,6 @@ namespace RegimentsTacticalOrders
         private static Sprite CreateConvoySpacingSprite()
         {
             const int size = 128;
-            const float stroke = 2.8f;
             var tex = NewTex(size);
 
             // Road axis diagonal + 3 spaced convoy chevrons (300m intervals)
@@ -1245,10 +1244,17 @@ namespace RegimentsTacticalOrders
             _lastVisibleCount = -1;
         }
 
+        public static int CurrentVisibleRowCount { get; private set; } = 1;
+
         private void OnRectTransformDimensionsChange()
         {
             _settledFrames = 0;
             _recheckTimer = 0f;
+        }
+
+        private void OnDestroy()
+        {
+            CurrentVisibleRowCount = 1;
         }
 
         private bool RefreshContextualButtonVisibility(out int visibleCount)
@@ -1324,6 +1330,7 @@ namespace RegimentsTacticalOrders
             // Auto-size deck rows cleanly to exact visible button count (1 row when idle, 2-3 rows only when multi-order combos apply)
             int cols = 4;
             int rows = Mathf.Max(1, (Mathf.Max(1, visibleCount) + cols - 1) / cols);
+            CurrentVisibleRowCount = rows;
             float deckWidth = attackMax.x - stopMin.x;
             float cellW = Mathf.Max(48f, (deckWidth - spacing.x * (cols - 1)) / cols);
             float rowHeight = Mathf.Round(cellSize.y * 0.72f);
