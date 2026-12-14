@@ -398,16 +398,8 @@ namespace Regiments.RedStormRadioNet
 
         private static bool IsFriendlyToPlayer(PlatoonCore plt)
         {
-            if (plt == null)
-                return false;
-            if (plt.isPlayerPlatoon)
-                return true;
-
-            eSides playerSide = GameQueries.activePlayer != null
-                ? GameQueries.activePlayer.side
-                : (GameQueries.IsPlayerRed ? eSides.Red : eSides.Blue);
-
-            return plt.side == playerSide;
+            // Strictly restrict VHF command net chatter to player-commanded platoons (never off-screen AI allies or enemies).
+            return plt != null && plt.isPlayerPlatoon;
         }
 
         private static bool IsPlatoonSpottedByPlayer(PlatoonCore plt)

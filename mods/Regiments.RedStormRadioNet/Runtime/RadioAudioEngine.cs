@@ -296,6 +296,11 @@ namespace Regiments.RedStormRadioNet
 
             if (inScene)
             {
+                float cfgGap = RadioNetPlugin.GlobalSilenceGapSeconds != null
+                    ? Mathf.Clamp(RadioNetPlugin.GlobalSilenceGapSeconds.Value, RadioTrafficScheduler.GlobalSilenceGapSec, 25.0f)
+                    : 10.5f;
+                _scheduler.SetPacing(cfgGap, Mathf.Max(38.0f, cfgGap * 3.5f));
+
                 // Pop next scheduled message if radio channel is free, or immediately if a Tier-4 alert preempts!
                 bool channelBusy = IsTransmittingVoiceOrHold(now);
                 if (!channelBusy || HasQueuedTier4Preemption())
@@ -470,8 +475,12 @@ namespace Regiments.RedStormRadioNet
             if (effectiveVol <= RadioDuckingCurve.MinAudibleVoiceVolume)
                 return;
 
-            // Look up external Breeze voice pack stem in O(1) RAM dictionary (0 File.Exists calls!).
-            if (_packCatalog.TryResolveClip(msg.FormattedLine.VoicePackKey, out VoiceClipEntry clipEntry))
+            // Play external English VHF pack clips for native-English factions (US/UK/CA), or for all factions if toggled ON in F9.
+            // Non-English factions (Soviet/German/French/WP) default to authentic VHF squelch + ticker + native game language voices.
+            bool allowExternalEnglishPack = RadioTrafficScheduler.IsNativeEnglishNationality(msg.FormattedLine.ResolvedNationality)
+                || (RadioNetPlugin.PlayEnglishPackForNonEnglishFactions != null && RadioNetPlugin.PlayEnglishPackForNonEnglishFactions.Value);
+
+            if (allowExternalEnglishPack && _packCatalog.TryResolveClip(msg.FormattedLine.VoicePackKey, out VoiceClipEntry clipEntry))
             {
                 long token = ++_playSeq;
                 _isAsyncPackTxActive = true;
@@ -1242,7 +1251,17 @@ namespace Regiments.RedStormRadioNet
             }
             y += 30f;
 
-            // Row 4: Ducking + Ticker + Rescan toggles
+            // Row 3b: Radio Chatter Gap Slider (4.5s .. 20.0s)
+            float gapSec = RadioNetPlugin.GlobalSilenceGapSeconds != null ? RadioNetPlugin.GlobalSilenceGapSeconds.Value : 10.5f;
+            GUI.Label(new Rect(x, y, 185f, 20f), $"Radio Gap: {gapSec:F1}s", _panelLabelStyle);
+            float nextGap = GUI.HorizontalSlider(new Rect(x + 190f, y + 5f, w - 190f, 18f), gapSec, 4.5f, 20.0f);
+            if (RadioNetPlugin.GlobalSilenceGapSeconds != null && Mathf.Abs(nextGap - gapSec) > 0.1f)
+            {
+                RadioNetPlugin.GlobalSilenceGapSeconds.Value = Mathf.Round(nextGap * 2f) / 2f;
+            }
+            y += 28f;
+
+            // Row 4: Ducking + Ticker toggles
             bool duckOn = RadioNetPlugin.EnableMusicDucking == null || RadioNetPlugin.EnableMusicDucking.Value;
             if (GUI.Button(new Rect(x, y, w * 0.49f, 24f), duckOn ? "[ON] 60Hz Music Ducking" : "[OFF] 60Hz Music Ducking", _panelButtonStyle))
             {
@@ -1260,17 +1279,26 @@ namespace Regiments.RedStormRadioNet
                 if (RadioNetPlugin.ShowVhfTicker != null)
                     RadioNetPlugin.ShowVhfTicker.Value = !tickerOn;
             }
-            y += 30f;
+            y += 28f;
 
-            if (GUI.Button(new Rect(x, y, w, 24f), "RESCAN BepInEx/plugins/RedStormRadioNet/packs/", _panelButtonStyle))
+            // Row 5: English Voice Pack scope + Rescan
+            bool engAll = RadioNetPlugin.PlayEnglishPackForNonEnglishFactions != null && RadioNetPlugin.PlayEnglishPackForNonEnglishFactions.Value;
+            string engLabel = engAll ? "VOICES: ENGLISH ON ALL FACTIONS" : "VOICES: NATO-EN ONLY (NATIVE RU/DE/FR)";
+            if (GUI.Button(new Rect(x, y, w * 0.72f, 24f), engLabel, _panelButtonStyle))
+            {
+                if (RadioNetPlugin.PlayEnglishPackForNonEnglishFactions != null)
+                    RadioNetPlugin.PlayEnglishPackForNonEnglishFactions.Value = !engAll;
+            }
+
+            if (GUI.Button(new Rect(x + w * 0.74f, y, w * 0.26f, 24f), "RESCAN", _panelButtonStyle))
             {
                 int found = IndexVoicePacksFromDisk(RadioNetPlugin.GetVoicePacksDirectoryPath());
                 ShowStatusToast($"[VHF/NET] INDEXED {found} VOICE PACK CLIPS", isAlert: false);
             }
-            y += 32f;
+            y += 30f;
 
             // Recent VHF Traffic Log
-            GUI.Label(new Rect(x, y, w, 20f), "RECENT VHF TRAFFIC LOG (ANTI-FATIGUE: 4.5s GAP / 25s COOLDOWN):", _panelSmallStyle);
+            GUI.Label(new Rect(x, y, w, 20f), $"RECENT VHF TRAFFIC LOG ({gapSec:F1}s GAP / PLAYER PLATOONS ONLY):", _panelSmallStyle);
             y += 20f;
 
             var logBox = new Rect(x, y, w, _panelRect.yMax - y - 12f);

@@ -340,9 +340,26 @@ namespace Regiments.RedStormRadioNet
         private long _nextSequence;
         private bool _hasPoppedAny;
         private float _lastPopUnscaledSec = float.NegativeInfinity;
+        private float _globalSilenceGapSec = GlobalSilenceGapSec;
+        private float _platoonCategoryCooldownSec = PlatoonCategoryCooldownSec;
 
         public int QueuedCount => _queue.Count;
         public float LastPopUnscaledSec => _lastPopUnscaledSec;
+        public float ActiveGlobalSilenceGapSec => _globalSilenceGapSec;
+        public float ActivePlatoonCategoryCooldownSec => _platoonCategoryCooldownSec;
+
+        public void SetPacing(float globalSilenceGapSec, float platoonCategoryCooldownSec)
+        {
+            _globalSilenceGapSec = Math.Max(GlobalSilenceGapSec, globalSilenceGapSec);
+            _platoonCategoryCooldownSec = Math.Max(PlatoonCategoryCooldownSec, platoonCategoryCooldownSec);
+        }
+
+        public static bool IsNativeEnglishNationality(eRadioNationality nat)
+        {
+            return nat == eRadioNationality.American
+                || nat == eRadioNationality.British
+                || nat == eRadioNationality.Canadian;
+        }
 
         public void Reset()
         {
@@ -379,12 +396,12 @@ namespace Regiments.RedStormRadioNet
                     return false;
             }
 
-            // 3. 25.0s per-platoon-category cooldown.
+            // 3. Per-platoon-category cooldown (25.0s default; configurable via SetPacing).
             long cooldownKey = MakePlatoonCategoryKey(evt.PlatoonId, evt.Category);
             if (_lastAcceptedByPlatoonCategory.TryGetValue(cooldownKey, out float lastAcceptedSec))
             {
                 float dtCooldown = nowUnscaledSec - lastAcceptedSec;
-                if (dtCooldown >= 0f && dtCooldown < PlatoonCategoryCooldownSec)
+                if (dtCooldown >= 0f && dtCooldown < _platoonCategoryCooldownSec)
                     return false;
             }
 
@@ -459,12 +476,12 @@ namespace Regiments.RedStormRadioNet
 
             PendingEntry best = _queue[bestIdx];
 
-            // 3. Enforce 4.5s global radio silence gap (preempted strictly by Tier-4 SIGINT / UnitLost / Panic).
+            // 3. Enforce global radio silence gap (preempted strictly by Tier-4 SIGINT / UnitLost / Panic).
             bool isTier4Preempt = best.Priority == eRadioPriorityTier.Tier4Critical;
             if (!isTier4Preempt && _hasPoppedAny)
             {
                 float sinceLastPop = nowUnscaledSec - _lastPopUnscaledSec;
-                if (sinceLastPop >= 0f && sinceLastPop < GlobalSilenceGapSec)
+                if (sinceLastPop >= 0f && sinceLastPop < _globalSilenceGapSec)
                     return false;
             }
 

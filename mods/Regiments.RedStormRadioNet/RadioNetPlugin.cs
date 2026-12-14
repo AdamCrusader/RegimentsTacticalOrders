@@ -31,6 +31,8 @@ namespace Regiments.RedStormRadioNet
         public static ConfigEntry<bool> EnableMusicDucking { get; private set; }
         public static ConfigEntry<bool> ShowVhfTicker { get; private set; }
         public static ConfigEntry<float> TickerHoldSeconds { get; private set; }
+        public static ConfigEntry<float> GlobalSilenceGapSeconds { get; private set; }
+        public static ConfigEntry<bool> PlayEnglishPackForNonEnglishFactions { get; private set; }
         public static ConfigEntry<bool> EnableNativeVoiceFallback { get; private set; }
         public static ConfigEntry<bool> DebugLogging { get; private set; }
 
@@ -86,6 +88,20 @@ namespace Regiments.RedStormRadioNet
                 new ConfigDescription(
                     "Seconds each VHF Comms Ticker line remains visible before fading out.",
                     new AcceptableValueRange<float>(2.0f, 15.0f)));
+
+            GlobalSilenceGapSeconds = Config.Bind(
+                "Audio",
+                "GlobalSilenceGapSeconds",
+                10.5f,
+                new ConfigDescription(
+                    "Minimum silence gap in seconds between routine/combat VHF transmissions (Tier-4 critical alerts still break through immediately).",
+                    new AcceptableValueRange<float>(4.5f, 25.0f)));
+
+            PlayEnglishPackForNonEnglishFactions = Config.Bind(
+                "Audio",
+                "PlayEnglishPackForNonEnglishFactions",
+                false,
+                "When false (recommended), English VHF voice clips play for US/UK/Canada while Soviet/German/French/WP regiments use authentic VHF squelch + ticker + native game voices.");
 
             EnableNativeVoiceFallback = Config.Bind(
                 "Audio",
