@@ -130,6 +130,7 @@ namespace Regiments.BlackBoxTacView
 
         private void Awake()
         {
+            useGUILayout = false;
             Instance = this;
             EnsureWorldLinePools();
         }

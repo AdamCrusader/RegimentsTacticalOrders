@@ -98,6 +98,7 @@ namespace RegimentsTacticalOrders
 
         private void Awake()
         {
+            useGUILayout = false;
             _instance = this;
             TacticalEventBus.EnsureInitialized();
             TacticalEventBus.PlayerCommandReceived += OnPlayerCommandReceived;
@@ -173,6 +174,46 @@ namespace RegimentsTacticalOrders
                 return false;
 
             return true;
+        }
+
+        public static bool CanActivateForCurrentSelection()
+        {
+            if (!IsFeatureEnabled())
+                return false;
+
+            var sel = GameQueries.activePlayer?.selection?.list;
+            if (sel == null || sel.Count < 2)
+                return false;
+
+            int eligible = 0;
+            for (int i = 0; i < sel.Count; i++)
+            {
+                if (IsEligibleConvoyPlatoon(sel[i]))
+                {
+                    eligible++;
+                    if (eligible >= 2)
+                        return true;
+                }
+            }
+            return false;
+        }
+
+        public static bool IsAnySelectedInConvoy()
+        {
+            if (_instance == null || _instance._sessionByPlatoonId.Count == 0)
+                return false;
+
+            var sel = GameQueries.activePlayer?.selection?.list;
+            if (sel == null || sel.Count == 0)
+                return false;
+
+            for (int i = 0; i < sel.Count; i++)
+            {
+                PlatoonCore p = sel[i];
+                if (p != null && p.isNotNull && _instance._sessionByPlatoonId.ContainsKey(p.cachedInstanceID))
+                    return true;
+            }
+            return false;
         }
 
         public static void FillEligibleGroundPlatoons(IList<PlatoonCore> raw, List<PlatoonCore> outList)

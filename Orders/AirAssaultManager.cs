@@ -850,6 +850,7 @@ namespace RegimentsTacticalOrders
 
         private void Awake()
         {
+            useGUILayout = false;
             _instance = this;
             TacticalEventBus.EnsureInitialized();
             TacticalEventBus.BattleSceneUnloading += OnBattleSceneUnloading;
@@ -985,6 +986,20 @@ namespace RegimentsTacticalOrders
             return carry != null
                 && carry.carryPlt != null
                 && carry.state == PlatoonCarryModule.eState.Loaded;
+        }
+
+        public static bool CanActivateForCurrentSelection()
+        {
+            var sel = GameQueries.activePlayer?.selection?.list;
+            if (sel == null || sel.Count == 0)
+                return false;
+
+            for (int i = 0; i < sel.Count; i++)
+            {
+                if (IsLoadedHeloCarrier(sel[i]))
+                    return true;
+            }
+            return false;
         }
 
         public static List<PlatoonCore> GetSelectedLoadedHeloCarriers()

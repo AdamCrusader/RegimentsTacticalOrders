@@ -438,6 +438,7 @@ namespace RegimentsTacticalOrders
 
         private void Awake()
         {
+            useGUILayout = false;
             _instance = this;
             Shader sh = Shader.Find("Sprites/Default") ?? Shader.Find("UI/Default") ?? Shader.Find("Unlit/Transparent");
 

@@ -101,6 +101,7 @@ namespace Regiments.XODoctrineAI
 
         private void Awake()
         {
+            useGUILayout = false;
             Instance = this;
             EnsureWorldArcPool();
         }

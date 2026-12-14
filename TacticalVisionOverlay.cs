@@ -583,8 +583,11 @@ namespace RegimentsTacticalOrders
         private const string LegendKill = "<color=#CFD6E0>Safe Defilade = Unshaded</color>   •   <color=#DE4A46>Red Solid = Kill-Zone</color>   •   <color=#E08638>Orange Dash = Enemy Sightline</color>";
         private const string LegendCombined = "<color=#CFD6E0>Safe = Unshaded</color>   •   <color=#DE4A46>Red = Kill-Zone</color>   •   <color=#E0B454>Amber = Stealth Cover</color>   •   <color=#6EAEE8>Blue = Sight Frontier</color>";
 
+        private bool _wasInBattleScene;
+
         private void Awake()
         {
+            useGUILayout = false;
             _instance = this;
             _runFullPipelineDelegate = RunFullPipelineOffThread;
             _evalMacroBlockDelegate = EvaluateMacroBlockOffThread;
@@ -1023,13 +1026,18 @@ namespace RegimentsTacticalOrders
         {
             if (!GameQueries.isInScene || InputStateController.active == null)
             {
-                WaitForBackgroundWorker();
-                SetRenderersVisible(false);
-                UpdateOptionsRaycastShield(false, default);
-                _holdKeyPending = false;
-                _isPeekingHold = false;
+                if (_wasInBattleScene)
+                {
+                    _wasInBattleScene = false;
+                    WaitForBackgroundWorker();
+                    SetRenderersVisible(false);
+                    UpdateOptionsRaycastShield(false, default);
+                    _holdKeyPending = false;
+                    _isPeekingHold = false;
+                }
                 return;
             }
+            _wasInBattleScene = true;
 
             if (_configSaveDebounceTime > 0f && Time.unscaledTime >= _configSaveDebounceTime)
             {

@@ -55,8 +55,11 @@ namespace Regiments.OperationalTheater
         private static readonly Color ColButtonNormal = new Color(0.11f, 0.18f, 0.24f, 0.95f);
         private static readonly Color ColButtonHover = new Color(0.18f, 0.31f, 0.42f, 0.98f);
 
+        private bool _cachedProcOpMenuActive;
+
         private void Awake()
         {
+            useGUILayout = false;
             Instance = this;
         }
 
@@ -134,7 +137,8 @@ namespace Regiments.OperationalTheater
 
         private void Update()
         {
-            if (!IsProcOpMenuActive())
+            _cachedProcOpMenuActive = IsProcOpMenuActive();
+            if (!_cachedProcOpMenuActive)
             {
                 if (_isMapOpen)
                     _isMapOpen = false;
@@ -178,7 +182,7 @@ namespace Regiments.OperationalTheater
 
         private void OnGUI()
         {
-            if (!IsProcOpMenuActive())
+            if (!_cachedProcOpMenuActive)
                 return;
 
             EnsureStyles();

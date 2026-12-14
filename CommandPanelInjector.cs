@@ -553,6 +553,104 @@ namespace RegimentsTacticalOrders
         }
     }
 
+    public class AirAssaultButtonController : TacticalModButtonBase
+    {
+        protected override void Start()
+        {
+            hotkeyType = eCmdButton.None;
+            base.Start();
+            hotkeyCode = Plugin.AirAssaultHotkey != null ? Plugin.AirAssaultHotkey.Value : KeyCode.N;
+        }
+
+        protected override void Update()
+        {
+            // Hotkey N is handled directly by AirAssaultManager.Update() so avoid double-firing here.
+            hotkeyCode = KeyCode.None;
+            base.Update();
+        }
+
+        protected override bool IsValidPlatoon(PlatoonCore plt)
+        {
+            return AirAssaultManager.IsLoadedHeloCarrier(plt);
+        }
+
+        protected override bool IsInContext()
+        {
+            var ua = AirAssaultUserAction.PeekInstance;
+            return ua != null && ua.hasContext;
+        }
+    }
+
+    public class ConvoySpacingButtonController : TacticalModButtonBase
+    {
+        protected override void Start()
+        {
+            hotkeyType = eCmdButton.None;
+            base.Start();
+            hotkeyCode = KeyCode.None;
+        }
+
+        protected override void Update()
+        {
+            // Hotkey ';' is handled directly by ConvoySpacingManager.Update() so avoid double-firing here.
+            hotkeyCode = KeyCode.None;
+            base.Update();
+        }
+
+        protected override bool IsValidPlatoon(PlatoonCore plt)
+        {
+            return ConvoySpacingManager.IsEligibleConvoyPlatoon(plt);
+        }
+
+        public override bool IsValid()
+        {
+            return ConvoySpacingManager.CanActivateForCurrentSelection();
+        }
+
+        protected override bool IsInContext()
+        {
+            return ConvoySpacingManager.IsAnySelectedInConvoy();
+        }
+    }
+
+    public class BacklightSnapButtonController : TacticalModButtonBase
+    {
+        protected override void Start()
+        {
+            hotkeyType = eCmdButton.None;
+            base.Start();
+            hotkeyCode = KeyCode.None;
+        }
+
+        protected override void Update()
+        {
+            // Hotkey M is handled directly by NightIllumDirector.Update() so avoid double-firing here.
+            hotkeyCode = KeyCode.None;
+            base.Update();
+        }
+
+        public override bool IsValid()
+        {
+            return GameQueries.isInScene;
+        }
+
+        public override bool IsVisible()
+        {
+            return GameQueries.isInScene;
+        }
+
+        protected override bool IsValidPlatoon(PlatoonCore plt)
+        {
+            return true;
+        }
+
+        protected override bool IsInContext()
+        {
+            var dir = NightIllumDirector.EnsureInstance();
+            return dir != null && dir.BacklightSnapEnabled;
+        }
+    }
+
     /// <summary>
     /// High-resolution (128x128) antialiased thin-stroke procedural icons matching
     /// Regiments' native command icon stroke weight and inner padding.
@@ -571,6 +669,9 @@ namespace RegimentsTacticalOrders
         private static Sprite _boundingOverwatchSprite;
         private static Sprite _resupplyReturnSprite;
         private static Sprite _totSyncSprite;
+        private static Sprite _airAssaultSprite;
+        private static Sprite _convoySpacingSprite;
+        private static Sprite _backlightFlareSprite;
 
         public static Sprite GetSpotPullBackSprite()
         {
@@ -640,6 +741,27 @@ namespace RegimentsTacticalOrders
             if (_totSyncSprite == null)
                 _totSyncSprite = CreateTotSyncSprite();
             return _totSyncSprite;
+        }
+
+        public static Sprite GetAirAssaultSprite()
+        {
+            if (_airAssaultSprite == null)
+                _airAssaultSprite = CreateAirAssaultSprite();
+            return _airAssaultSprite;
+        }
+
+        public static Sprite GetConvoySpacingSprite()
+        {
+            if (_convoySpacingSprite == null)
+                _convoySpacingSprite = CreateConvoySpacingSprite();
+            return _convoySpacingSprite;
+        }
+
+        public static Sprite GetBacklightFlareSprite()
+        {
+            if (_backlightFlareSprite == null)
+                _backlightFlareSprite = CreateBacklightFlareSprite();
+            return _backlightFlareSprite;
         }
 
         private static Texture2D NewTex(int size = 128)
@@ -1010,6 +1132,87 @@ namespace RegimentsTacticalOrders
             tex.Apply();
             return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
         }
+
+        private static Sprite CreateAirAssaultSprite()
+        {
+            const int size = 128;
+            const float stroke = 2.8f;
+            var tex = NewTex(size);
+
+            // Rotor disc bar + mast
+            DrawAALine(tex, new Vector2(28f, 92f), new Vector2(100f, 92f), stroke);
+            DrawAALine(tex, new Vector2(64f, 92f), new Vector2(64f, 78f), stroke);
+            // Helo fuselage diamond
+            DrawAALine(tex, new Vector2(44f, 74f), new Vector2(84f, 74f), stroke);
+            DrawAALine(tex, new Vector2(44f, 74f), new Vector2(52f, 62f), stroke);
+            DrawAALine(tex, new Vector2(84f, 74f), new Vector2(76f, 62f), stroke);
+            DrawAALine(tex, new Vector2(52f, 62f), new Vector2(76f, 62f), stroke);
+            // Downward insertion arrow onto LZ ring
+            DrawAALine(tex, new Vector2(64f, 56f), new Vector2(64f, 34f), stroke);
+            DrawAALine(tex, new Vector2(64f, 34f), new Vector2(54f, 44f), stroke);
+            DrawAALine(tex, new Vector2(64f, 34f), new Vector2(74f, 44f), stroke);
+            DrawAALine(tex, new Vector2(36f, 26f), new Vector2(92f, 26f), 2.4f);
+
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+        }
+
+        private static Sprite CreateConvoySpacingSprite()
+        {
+            const int size = 128;
+            const float stroke = 2.8f;
+            var tex = NewTex(size);
+
+            // Road axis diagonal + 3 spaced convoy chevrons (300m intervals)
+            DrawAALine(tex, new Vector2(26f, 28f), new Vector2(102f, 100f), 2.2f);
+            Vector2[] centers = { new Vector2(40f, 42f), new Vector2(64f, 64f), new Vector2(88f, 86f) };
+            for (int i = 0; i < centers.Length; i++)
+            {
+                Vector2 c = centers[i];
+                DrawAADisc(tex, c.x, c.y, 6.2f);
+            }
+            // Lateral scatter ticks perpendicular to road
+            DrawAALine(tex, new Vector2(54f, 74f), new Vector2(42f, 86f), 2.2f);
+            DrawAALine(tex, new Vector2(74f, 54f), new Vector2(86f, 42f), 2.2f);
+
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+        }
+
+        private static Sprite CreateBacklightFlareSprite()
+        {
+            const int size = 128;
+            const float stroke = 2.6f;
+            var tex = NewTex(size);
+
+            // Parachute canopy arc at top
+            int steps = 20;
+            Vector2 prev = Vector2.zero;
+            for (int i = 0; i <= steps; i++)
+            {
+                float ang = Mathf.Lerp(0.15f * Mathf.PI, 0.85f * Mathf.PI, (float)i / steps);
+                Vector2 pt = new Vector2(64f + Mathf.Cos(ang) * 24f, 76f + Mathf.Sin(ang) * 20f);
+                if (i > 0) DrawAALine(tex, prev, pt, stroke);
+                prev = pt;
+            }
+            // Suspension lines to glowing flare star
+            DrawAALine(tex, new Vector2(43f, 85f), new Vector2(64f, 58f), 2.0f);
+            DrawAALine(tex, new Vector2(85f, 85f), new Vector2(64f, 58f), 2.0f);
+            DrawAADisc(tex, 64f, 56f, 6.5f);
+            // Light rays fanning down
+            DrawAALine(tex, new Vector2(64f, 46f), new Vector2(64f, 26f), 2.4f);
+            DrawAALine(tex, new Vector2(54f, 48f), new Vector2(38f, 30f), 2.2f);
+            DrawAALine(tex, new Vector2(74f, 48f), new Vector2(90f, 30f), 2.2f);
+
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+        }
+    }
+
+    internal sealed class ContextualDeckSlot
+    {
+        public GameObject ButtonGo;
+        public System.Func<bool> IsAvailable;
     }
 
     internal class ModColumnAligner : MonoBehaviour
@@ -1018,12 +1221,15 @@ namespace RegimentsTacticalOrders
         public RectTransform attackParent;
         public RectTransform sampleButton;
         public GridLayoutGroup deckGrid;
+        public readonly List<ContextualDeckSlot> ContextualSlots = new List<ContextualDeckSlot>(12);
 
         private RectTransform _self;
         private GridLayoutGroup _cachedAttackGrid;
         private GridLayoutGroup _cachedStopGrid;
         private float _recheckTimer;
+        private float _contextCheckTimer;
         private int _settledFrames;
+        private int _lastVisibleCount = -1;
         private static readonly Vector3[] WorldCornersBuf = new Vector3[4];
 
         private void Awake()
@@ -1035,6 +1241,8 @@ namespace RegimentsTacticalOrders
         {
             _settledFrames = 0;
             _recheckTimer = 0f;
+            _contextCheckTimer = 0f;
+            _lastVisibleCount = -1;
         }
 
         private void OnRectTransformDimensionsChange()
@@ -1043,12 +1251,51 @@ namespace RegimentsTacticalOrders
             _recheckTimer = 0f;
         }
 
+        private bool RefreshContextualButtonVisibility(out int visibleCount)
+        {
+            visibleCount = 0;
+            bool changed = false;
+
+            for (int i = 0; i < ContextualSlots.Count; i++)
+            {
+                ContextualDeckSlot slot = ContextualSlots[i];
+                if (slot == null || slot.ButtonGo == null)
+                    continue;
+
+                bool avail = slot.IsAvailable == null || slot.IsAvailable();
+                if (slot.ButtonGo.activeSelf != avail)
+                {
+                    slot.ButtonGo.SetActive(avail);
+                    changed = true;
+                }
+                if (avail)
+                    visibleCount++;
+            }
+
+            if (visibleCount != _lastVisibleCount)
+            {
+                _lastVisibleCount = visibleCount;
+                changed = true;
+            }
+            return changed;
+        }
+
         private void LateUpdate()
         {
             if (_self == null || stopParent == null || attackParent == null || deckGrid == null)
                 return;
 
-            if (_settledFrames > 10)
+            // Dynamically show ONLY orders valid for the currently selected unit / combination (zero greyed clutter!)
+            _contextCheckTimer += Time.unscaledDeltaTime;
+            bool visibilityChanged = false;
+            int visibleCount = _lastVisibleCount;
+            if (_lastVisibleCount < 0 || _contextCheckTimer >= 0.08f)
+            {
+                _contextCheckTimer = 0f;
+                visibilityChanged = RefreshContextualButtonVisibility(out visibleCount);
+            }
+
+            if (!visibilityChanged && _settledFrames > 10)
             {
                 _recheckTimer += Time.unscaledDeltaTime;
                 if (_recheckTimer < 2.0f)
@@ -1059,27 +1306,28 @@ namespace RegimentsTacticalOrders
             if (stopParent.rect.width < 5f || attackParent.rect.width < 5f)
                 return;
 
-            if ((object)_cachedAttackGrid == null) _cachedAttackGrid = attackParent.GetComponent<GridLayoutGroup>();
-            if ((object)_cachedStopGrid == null) _cachedStopGrid = stopParent.GetComponent<GridLayoutGroup>();
+            if (_cachedAttackGrid == null) _cachedAttackGrid = attackParent.GetComponent<GridLayoutGroup>();
+            if (_cachedStopGrid == null) _cachedStopGrid = stopParent.GetComponent<GridLayoutGroup>();
 
-            Vector2 cellSize = ((object)_cachedAttackGrid != null)
+            Vector2 cellSize = (_cachedAttackGrid != null)
                 ? _cachedAttackGrid.cellSize
                 : (sampleButton != null && sampleButton.rect.width > 5f ? sampleButton.rect.size : new Vector2(64f, 64f));
 
-            Vector2 spacing = ((object)_cachedAttackGrid != null)
+            Vector2 spacing = (_cachedAttackGrid != null)
                 ? _cachedAttackGrid.spacing
-                : ((object)_cachedStopGrid != null ? _cachedStopGrid.spacing : new Vector2(3f, 3f));
+                : (_cachedStopGrid != null ? _cachedStopGrid.spacing : new Vector2(3f, 3f));
 
             Transform root = _self.parent;
             GetLocalRectInRoot(root, stopParent, out Vector2 stopMin, out Vector2 stopMax);
             GetLocalRectInRoot(root, attackParent, out Vector2 attackMin, out Vector2 attackMax);
 
-            // Stack the 4x2 Tactical Orders Deck directly ABOVE the vanilla Stop ('X') + 3x3 Command Panel,
-            // strictly from stopMin.x to attackMax.x so it NEVER overlaps NEW TF IN or the central unit bar!
+            // Auto-size deck rows cleanly to exact visible button count (1 row when idle, 2-3 rows only when multi-order combos apply)
+            int cols = 4;
+            int rows = Mathf.Max(1, (Mathf.Max(1, visibleCount) + cols - 1) / cols);
             float deckWidth = attackMax.x - stopMin.x;
-            float cellW = Mathf.Max(48f, (deckWidth - spacing.x * 3f) / 4f);
-            float rowHeight = Mathf.Round(cellSize.y * 0.74f);
-            float deckHeight = rowHeight * 2f + spacing.y;
+            float cellW = Mathf.Max(48f, (deckWidth - spacing.x * (cols - 1)) / cols);
+            float rowHeight = Mathf.Round(cellSize.y * 0.72f);
+            float deckHeight = rowHeight * rows + spacing.y * (rows - 1);
 
             deckGrid.cellSize = new Vector2(cellW, rowHeight);
             deckGrid.spacing = spacing;
@@ -1087,7 +1335,8 @@ namespace RegimentsTacticalOrders
             Vector3 desiredPos = new Vector3(stopMin.x, attackMax.y + spacing.y, stopParent.localPosition.z);
             Vector2 desiredSize = new Vector2(deckWidth, deckHeight);
 
-            if (_settledFrames == 0
+            if (visibilityChanged
+                || _settledFrames == 0
                 || (_self.localPosition - desiredPos).sqrMagnitude > 0.25f
                 || (_self.sizeDelta - desiredSize).sqrMagnitude > 0.25f)
             {
@@ -1125,6 +1374,9 @@ namespace RegimentsTacticalOrders
         private const string BoundingBtnName = "Mod_BoundingOverwatchButton";
         private const string ResupplyBtnName = "Mod_ResupplyReturnButton";
         private const string TotSyncBtnName = "Mod_TotSyncButton";
+        private const string AirAssaultBtnName = "Mod_AirAssaultButton";
+        private const string ConvoyBtnName = "Mod_ConvoySpacingButton";
+        private const string BacklightBtnName = "Mod_BacklightSnapButton";
 
         private enum eModBtnKind
         {
@@ -1135,7 +1387,10 @@ namespace RegimentsTacticalOrders
             MaskedMove,
             BoundingOverwatch,
             ResupplyReturn,
-            TotSync
+            TotSync,
+            AirAssault,
+            ConvoySpacing,
+            BacklightSnap
         }
 
         private static void Postfix(CommandPanel __instance)
@@ -1241,79 +1496,13 @@ namespace RegimentsTacticalOrders
                 deckLayoutElem.ignoreLayout = true;
 
                 var deckGrid = deckObj.AddComponent<GridLayoutGroup>();
-                deckGrid.cellSize = new Vector2(cellSize.x, Mathf.Round(cellSize.y * 0.74f));
+                deckGrid.cellSize = new Vector2(cellSize.x, Mathf.Round(cellSize.y * 0.72f));
                 deckGrid.spacing = spacing;
                 deckGrid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
                 deckGrid.constraintCount = 4;
-                deckGrid.startCorner = GridLayoutGroup.Corner.UpperLeft;
+                deckGrid.startCorner = GridLayoutGroup.Corner.LowerLeft;
                 deckGrid.startAxis = GridLayoutGroup.Axis.Horizontal;
-                deckGrid.childAlignment = TextAnchor.UpperLeft;
-
-                // Row 1 (Top): Tools, Vision & Support [F8 Settings | U Vision | K Resupply | L TOT Sync]
-                CreateModButton(
-                    __instance.reverseCmdButton,
-                    deckRect,
-                    SettingsBtnName,
-                    TacticalIconFactory.GetSettingsGearSprite(),
-                    "Mod Settings & Keybinds\nOpen Visuals, Tactical Feature Toggles, and Live Rebindable Keybinds.",
-                    eModBtnKind.ModSettings);
-
-                CreateModButton(
-                    __instance.reverseCmdButton,
-                    deckRect,
-                    OverlayBtnName,
-                    TacticalIconFactory.GetVisionOverlaySprite(),
-                    "Tactical Vision & Threat Map\nLeft-Click: Cycle Mode (Off -> Blind Spots -> Kill-Zones -> Combined)\nRight-Click (or Shift+U): Customize Line Width, Brightness & Style",
-                    eModBtnKind.VisionOverlay);
-
-                CreateModButton(
-                    __instance.reverseCmdButton,
-                    deckRect,
-                    ResupplyBtnName,
-                    TacticalIconFactory.GetResupplyReturnSprite(),
-                    "Resupply & Return\nSaves frontline post, safely disengages to nearest active on-map RefitZone, and pops a 1-click Return Pill when refitted.",
-                    eModBtnKind.ResupplyReturn);
-
-                CreateModButton(
-                    __instance.attackCmdButton,
-                    deckRect,
-                    TotSyncBtnName,
-                    TacticalIconFactory.GetTotSyncSprite(),
-                    "Time-on-Target (TOT) Assault Sync\nArms TOT synchronization for your next Attack-Move, Shoot & Scoot, or Masked Move to hit Smoke bloom or cross HE Blast Safe Line.",
-                    eModBtnKind.TotSync);
-
-                // Row 2 (Bottom, flush above vanilla X + 3x3): Combat Maneuvers [G Spot | J Masked | Y Shoot&Scoot | H Bound]
-                CreateModButton(
-                    __instance.reverseCmdButton,
-                    deckRect,
-                    SpotBtnName,
-                    TacticalIconFactory.GetSpotPullBackSprite(),
-                    "Spot & Pull Back / Masked Move\nLeft-Click: Advance until enemy spotted, then reverse outside range.\nRight-Click (or J): Plot Covered / Dead-Ground Masked Route.",
-                    eModBtnKind.SpotAndPullBack);
-
-                CreateModButton(
-                    __instance.reverseCmdButton,
-                    deckRect,
-                    MaskedMoveBtnName,
-                    TacticalIconFactory.GetMaskedMoveSprite(),
-                    "Masked Move (Covered Route)\nPlots a 3-5 waypoint dead-ground & forest route around spotted enemy kill-zones.\nHold Alt at click for Attack-Move posture.",
-                    eModBtnKind.MaskedMove);
-
-                CreateModButton(
-                    __instance.attackCmdButton,
-                    deckRect,
-                    ShootBtnName,
-                    TacticalIconFactory.GetShootScootSprite(),
-                    "Shoot & Scoot\nAdvance to attack once (one volley), then reverse outside enemy range.",
-                    eModBtnKind.ShootAndScoot);
-
-                CreateModButton(
-                    __instance.attackCmdButton,
-                    deckRect,
-                    BoundingBtnName,
-                    TacticalIconFactory.GetBoundingOverwatchSprite(),
-                    "Bounding Overwatch (2+ Combat Units)\nSplits selected platoons into Overwatch & Bounding elements that leapfrog crest-to-crest with verified 3D LOS.",
-                    eModBtnKind.BoundingOverwatch);
+                deckGrid.childAlignment = TextAnchor.LowerLeft;
 
                 var aligner = deckObj.AddComponent<ModColumnAligner>();
                 aligner.stopParent = stopParent;
@@ -1321,9 +1510,110 @@ namespace RegimentsTacticalOrders
                 aligner.sampleButton = __instance.attackCmdButton.GetComponent<RectTransform>();
                 aligner.deckGrid = deckGrid;
 
+                // Always-available compact utility strip (bottom row when nothing selected = just 1 row!)
+                var settingsBtn = CreateModButton(
+                    __instance.reverseCmdButton,
+                    deckRect,
+                    SettingsBtnName,
+                    TacticalIconFactory.GetSettingsGearSprite(),
+                    "Mod Settings & Keybinds [F8]\nOpen Visuals, Tactical Feature Toggles, and Live Rebindable Keybinds.",
+                    eModBtnKind.ModSettings);
+                aligner.ContextualSlots.Add(new ContextualDeckSlot { ButtonGo = settingsBtn.gameObject, IsAvailable = null });
+
+                var overlayBtn = CreateModButton(
+                    __instance.reverseCmdButton,
+                    deckRect,
+                    OverlayBtnName,
+                    TacticalIconFactory.GetVisionOverlaySprite(),
+                    "Tactical Vision & Threat Map [U]\nLeft-Click: Cycle Mode (Off -> Blind Spots -> Kill-Zones -> Combined)\nRight-Click (or Shift+U): Customize Line Width, Brightness & Style",
+                    eModBtnKind.VisionOverlay);
+                aligner.ContextualSlots.Add(new ContextualDeckSlot { ButtonGo = overlayBtn.gameObject, IsAvailable = null });
+
+                var backlightBtn = CreateModButton(
+                    __instance.reverseCmdButton,
+                    deckRect,
+                    BacklightBtnName,
+                    TacticalIconFactory.GetBacklightFlareSprite(),
+                    "Backlight Flare Aim-Snap [M]\nToggle friendly-safe Illumination flare aim-snap behind spotted enemies (or hold Alt while aiming flares).",
+                    eModBtnKind.BacklightSnap);
+                aligner.ContextualSlots.Add(new ContextualDeckSlot { ButtonGo = backlightBtn.gameObject, IsAvailable = null });
+
+                // Contextual Unit-Specific Orders — shown ONLY when valid for the selected unit / combination!
+                var spotBtn = CreateModButton(
+                    __instance.reverseCmdButton,
+                    deckRect,
+                    SpotBtnName,
+                    TacticalIconFactory.GetSpotPullBackSprite(),
+                    "Spot & Pull Back [G]\nLeft-Click: Advance until enemy spotted, then reverse outside range.\nRight-Click (or J): Plot Covered / Dead-Ground Masked Route.",
+                    eModBtnKind.SpotAndPullBack);
+                aligner.ContextualSlots.Add(new ContextualDeckSlot { ButtonGo = spotBtn.gameObject, IsAvailable = () => spotBtn.IsValid() });
+
+                var maskedBtn = CreateModButton(
+                    __instance.reverseCmdButton,
+                    deckRect,
+                    MaskedMoveBtnName,
+                    TacticalIconFactory.GetMaskedMoveSprite(),
+                    "Masked Move [J]\nPlots a 3-5 waypoint dead-ground & forest route around spotted enemy kill-zones.\nHold Alt at click for Attack-Move posture.",
+                    eModBtnKind.MaskedMove);
+                aligner.ContextualSlots.Add(new ContextualDeckSlot { ButtonGo = maskedBtn.gameObject, IsAvailable = () => maskedBtn.IsValid() });
+
+                var shootBtn = CreateModButton(
+                    __instance.attackCmdButton,
+                    deckRect,
+                    ShootBtnName,
+                    TacticalIconFactory.GetShootScootSprite(),
+                    "Shoot & Scoot / Fire & Displace / AA Ambush [Y]\nContextual order: Shoot & Scoot (combat), Fire & Displace (artillery), or 78% WEZ AA Ambush (dedicated AA).",
+                    eModBtnKind.ShootAndScoot);
+                aligner.ContextualSlots.Add(new ContextualDeckSlot { ButtonGo = shootBtn.gameObject, IsAvailable = () => shootBtn.IsValid() });
+
+                var airAssaultBtn = CreateModButton(
+                    __instance.attackCmdButton,
+                    deckRect,
+                    AirAssaultBtnName,
+                    TacticalIconFactory.GetAirAssaultSprite(),
+                    "NOE Air-Assault & Hot-LZ Insertion [N]\nPlots treetop NOE ingress around AA to a defilade LZ, auto-unloads troops onto objective, and masks helo egress.",
+                    eModBtnKind.AirAssault);
+                aligner.ContextualSlots.Add(new ContextualDeckSlot { ButtonGo = airAssaultBtn.gameObject, IsAvailable = () => AirAssaultManager.CanActivateForCurrentSelection() });
+
+                var boundingBtn = CreateModButton(
+                    __instance.attackCmdButton,
+                    deckRect,
+                    BoundingBtnName,
+                    TacticalIconFactory.GetBoundingOverwatchSprite(),
+                    "Bounding Overwatch [H] (2+ Combat Units)\nSplits selected platoons into Overwatch & Bounding elements that leapfrog crest-to-crest with verified 3D LOS.",
+                    eModBtnKind.BoundingOverwatch);
+                aligner.ContextualSlots.Add(new ContextualDeckSlot { ButtonGo = boundingBtn.gameObject, IsAvailable = () => BoundingOverwatchCoordinator.CanActivateForCurrentSelection() });
+
+                var convoyBtn = CreateModButton(
+                    __instance.reverseCmdButton,
+                    deckRect,
+                    ConvoyBtnName,
+                    TacticalIconFactory.GetConvoySpacingSprite(),
+                    "300m Road-March Convoy & Scatter [;] (2+ Ground Units)\nMaintains 300m column spacing along roads and auto-scatters +/-135m laterally if taking actual fire.",
+                    eModBtnKind.ConvoySpacing);
+                aligner.ContextualSlots.Add(new ContextualDeckSlot { ButtonGo = convoyBtn.gameObject, IsAvailable = () => ConvoySpacingManager.CanActivateForCurrentSelection() });
+
+                var resupplyBtn = CreateModButton(
+                    __instance.reverseCmdButton,
+                    deckRect,
+                    ResupplyBtnName,
+                    TacticalIconFactory.GetResupplyReturnSprite(),
+                    "Resupply & Return [K]\nSaves frontline post, safely disengages to nearest active on-map RefitZone, and pops a 1-click Return Pill when refitted.",
+                    eModBtnKind.ResupplyReturn);
+                aligner.ContextualSlots.Add(new ContextualDeckSlot { ButtonGo = resupplyBtn.gameObject, IsAvailable = () => resupplyBtn.IsValid() });
+
+                var totBtn = CreateModButton(
+                    __instance.attackCmdButton,
+                    deckRect,
+                    TotSyncBtnName,
+                    TacticalIconFactory.GetTotSyncSprite(),
+                    "Time-on-Target (TOT) Assault Sync [L]\nArms TOT synchronization for your next Attack-Move, Shoot & Scoot, or Masked Move to hit Smoke bloom or cross HE Blast Safe Line.",
+                    eModBtnKind.TotSync);
+                aligner.ContextualSlots.Add(new ContextualDeckSlot { ButtonGo = totBtn.gameObject, IsAvailable = () => totBtn.IsValid() || TotSyncManager.EnsureInstance().IsTotArmed });
+
                 LayoutRebuilder.ForceRebuildLayoutImmediate(deckRect);
 
-                Plugin.Log.LogInfo($"Injected 4x2 Tactical Orders Deck above Command Panel (cellSize={cellSize}, spacing={spacing}).");
+                Plugin.Log.LogInfo($"Injected Dynamic Contextual Tactical Orders Deck ({aligner.ContextualSlots.Count} orders, auto-reflow) above Command Panel (cellSize={cellSize}, spacing={spacing}).");
             }
             catch (System.Exception ex)
             {
@@ -1380,6 +1670,15 @@ namespace RegimentsTacticalOrders
                     break;
                 case eModBtnKind.TotSync:
                     newCtrl = clone.AddComponent<TotSyncButtonController>();
+                    break;
+                case eModBtnKind.AirAssault:
+                    newCtrl = clone.AddComponent<AirAssaultButtonController>();
+                    break;
+                case eModBtnKind.ConvoySpacing:
+                    newCtrl = clone.AddComponent<ConvoySpacingButtonController>();
+                    break;
+                case eModBtnKind.BacklightSnap:
+                    newCtrl = clone.AddComponent<BacklightSnapButtonController>();
                     break;
                 default:
                     newCtrl = clone.AddComponent<SpotAndPullBackButtonController>();
@@ -1482,6 +1781,31 @@ namespace RegimentsTacticalOrders
                         {
                             var tot = TotSyncManager.EnsureInstance();
                             tot.IsTotArmed = !tot.IsTotArmed;
+                        });
+                        break;
+                    case eModBtnKind.AirAssault:
+                        btnRef.onClick.AddListener(() =>
+                        {
+                            AirAssaultManager.EnsureInstance().TryBeginPlottingForCurrentSelection();
+                        });
+                        break;
+                    case eModBtnKind.ConvoySpacing:
+                        btnRef.onClick.AddListener(() =>
+                        {
+                            ConvoySpacingManager.EnsureInstance().ToggleConvoyForCurrentSelection();
+                        });
+                        break;
+                    case eModBtnKind.BacklightSnap:
+                        btnRef.onClick.AddListener(() =>
+                        {
+                            var dir = NightIllumDirector.EnsureInstance();
+                            dir.BacklightSnapEnabled = !dir.BacklightSnapEnabled;
+                            KeyCode k = Plugin.BacklightSnapHotkey != null ? Plugin.BacklightSnapHotkey.Value : KeyCode.M;
+                            dir.ShowToast(
+                                dir.BacklightSnapEnabled
+                                    ? $"<color=#FFD27D><b>☀ BACKLIGHT FLARE SNAP [{k}]: ON</b></color>"
+                                    : $"<color=#CFD6E0><b>☀ BACKLIGHT FLARE SNAP [{k}]: OFF (Hold ALT to Snap)</b></color>",
+                                2.4f);
                         });
                         break;
                     default:

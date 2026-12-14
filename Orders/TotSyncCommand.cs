@@ -168,6 +168,7 @@ namespace RegimentsTacticalOrders
 
         private void Awake()
         {
+            useGUILayout = false;
             _instance = this;
             TacticalEventBus.EnsureInitialized();
             TacticalEventBus.BattleSceneUnloading += ClearAll;

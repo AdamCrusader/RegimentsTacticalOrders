@@ -126,8 +126,11 @@ namespace Regiments.RedStormRadioNet
             }
         }
 
+        private bool _mixerSyncedOnce;
+
         private void Awake()
         {
+            useGUILayout = false;
             Instance = this;
             _appIsFocused = Application.isFocused;
 
@@ -267,7 +270,23 @@ namespace Regiments.RedStormRadioNet
 
         private void Update()
         {
-            SyncOutputMixerGroups();
+            bool inScene = GameQueries.isInScene && GameQueries.isSceneSetupDone;
+            if (!inScene)
+            {
+                if (!_mixerSyncedOnce)
+                {
+                    SyncOutputMixerGroups();
+                }
+                if (!_wasMixerDuckedLastStep && !_isSettingsPanelOpen && !_activeTicker.IsVisible && !IsCustomPackAudioActive)
+                {
+                    return;
+                }
+            }
+            else
+            {
+                SyncOutputMixerGroups();
+            }
+
             HandleHotkeys();
 
             float unscaledDt = Mathf.Clamp(Time.unscaledDeltaTime, 0f, 0.1f);
@@ -275,7 +294,7 @@ namespace Regiments.RedStormRadioNet
 
             StepClickFreeCrossfades(unscaledDt);
 
-            if (GameQueries.isInScene && GameQueries.isSceneSetupDone)
+            if (inScene)
             {
                 // Pop next scheduled message if radio channel is free, or immediately if a Tier-4 alert preempts!
                 bool channelBusy = IsTransmittingVoiceOrHold(now);
@@ -862,6 +881,7 @@ namespace Regiments.RedStormRadioNet
                 _voiceSourceB.outputAudioMixerGroup = voiceGroup;
             if (_squelchSource != null && _squelchSource.outputAudioMixerGroup != voiceGroup)
                 _squelchSource.outputAudioMixerGroup = voiceGroup;
+            _mixerSyncedOnce = true;
         }
 
         private float ResolveCurrentEffectiveVoiceVolume()
