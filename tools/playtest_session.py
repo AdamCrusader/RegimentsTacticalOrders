@@ -246,6 +246,9 @@ def parse_bepinex_log_delta(delta: str) -> tuple[list[str], list[str], list[str]
             or "regiments black box" in low
             or "blackbox" in low
             or "tacview" in low
+            or "redstormradionet" in low
+            or "xodoctrineai" in low
+            or "operationaltheater" in low
             or "self-check" in low
             or "[boundingoverwatch]" in low
             or "[tacticaltime]" in low
@@ -323,6 +326,20 @@ def prepare_session(
     if selected_plugins is not None:
         staged_plugins = stage_unselected_suite_plugins(game_dir, selected_plugins)
 
+    # Deploy synthesized Cold War VHF voice packs if present and RedStormRadioNet is active
+    radio_packs_src = REPO_ROOT / "build" / "radio_vo" / "packs"
+    radio_dll_active = (game_dir / "BepInEx" / "plugins" / "Regiments.RedStormRadioNet.dll").is_file()
+    deployed_radio_packs = 0
+    if radio_dll_active and radio_packs_src.is_dir():
+        radio_packs_dst = game_dir / "BepInEx" / "plugins" / "RedStormRadioNet" / "packs"
+        radio_packs_dst.mkdir(parents=True, exist_ok=True)
+        for ogg in radio_packs_src.rglob("*.ogg"):
+            rel = ogg.relative_to(radio_packs_src)
+            dst_file = radio_packs_dst / rel
+            dst_file.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(ogg, dst_file)
+            deployed_radio_packs += 1
+
     log_path = game_dir / "BepInEx" / "LogOutput.log"
     session_id = _dt.datetime.now().strftime("%Y%m%d_%H%M%S")
     session_dir = PLAYTEST_ROOT / session_id
@@ -353,6 +370,7 @@ def prepare_session(
         "pid": pid,
         "selected_plugins": selected_plugins,
         "staged_plugins": staged_plugins,
+        "deployed_radio_packs": deployed_radio_packs,
         "checkpoints": [],
     }
     PLAYTEST_ROOT.mkdir(parents=True, exist_ok=True)

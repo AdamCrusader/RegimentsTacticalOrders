@@ -143,7 +143,7 @@ namespace RegimentsTacticalOrders
 
         internal static void NotifyNightTogglerSetup(NightToggler toggler)
         {
-            if ((object)toggler == null)
+            if (toggler == null)
                 return;
 
             _sceneNightTogglerObserved = true;
@@ -153,7 +153,7 @@ namespace RegimentsTacticalOrders
                 for (int i = 0; i < toggler.subjects.Count; i++)
                 {
                     GameObject subj = toggler.subjects[i];
-                    if ((object)subj != null && subj.activeSelf)
+                    if (subj != null && subj.activeSelf)
                     {
                         anySubjectActive = true;
                         break;
@@ -175,7 +175,7 @@ namespace RegimentsTacticalOrders
         public static void SampleMainThreadEnvironment(out bool isNight, out float fogFactor01, out int envEpoch)
         {
             var atmoMgr = StaticAtmosphereManager.active;
-            if ((object)atmoMgr != null && (object)atmoMgr.currentAtmo != null)
+            if (atmoMgr != null && atmoMgr.currentAtmo != null)
             {
                 isNight = GameQueries.isNight || atmoMgr.currentAtmo.isNight;
             }
@@ -191,7 +191,7 @@ namespace RegimentsTacticalOrders
         private static float SampleNormalizedFogMainThread()
         {
             var wc = WeatherController.active;
-            if ((object)wc == null)
+            if (wc == null)
                 return 0f;
 
             try
@@ -200,7 +200,7 @@ namespace RegimentsTacticalOrders
                 var nextData = WeatherNextDataField?.GetValue(wc) as WeatherData;
 
                 float rawFog;
-                if ((object)thisData != null && (object)nextData != null)
+                if (thisData != null && nextData != null)
                 {
                     float weightSum = thisData.blendVal + nextData.blendVal;
                     if (weightSum > 0.001f)
@@ -213,7 +213,7 @@ namespace RegimentsTacticalOrders
                         rawFog = thisData.fogDensity;
                     }
                 }
-                else if ((object)thisData != null)
+                else if (thisData != null)
                 {
                     rawFog = thisData.fogDensity;
                 }
@@ -243,7 +243,7 @@ namespace RegimentsTacticalOrders
                 return 0;
 
             var illumMgr = IlluminationManager.active;
-            if ((object)illumMgr == null || illumMgr.illumRounds == null || illumMgr.illumRounds.Count == 0)
+            if (illumMgr == null || illumMgr.illumRounds == null || illumMgr.illumRounds.Count == 0)
                 return 0;
 
             int written = 0;
@@ -251,7 +251,7 @@ namespace RegimentsTacticalOrders
             for (int i = 0; i < rounds.Count && written < dstBuffer.Length; i++)
             {
                 IllumClusterController cluster = rounds[i];
-                if ((object)cluster == null || !cluster.isActiveAndEnabled)
+                if (cluster == null || !cluster.isActiveAndEnabled)
                     continue;
 
                 float effRadius = cluster.lightRadius * IlluminationManager.lightRadiusFrac;
@@ -354,7 +354,7 @@ namespace RegimentsTacticalOrders
 
         internal void NotifySpawnTacAidActionActive(SpawnTacAidUserAction action)
         {
-            if ((object)action != null && action.isActive)
+            if (action != null && action.isActive)
             {
                 _trackedSpawnTacAidAction = action;
                 _trackedSpawnTacAidFrame = Time.frameCount;
@@ -370,7 +370,7 @@ namespace RegimentsTacticalOrders
         private static bool IsGuiToggleNone()
         {
             var t = ToggleGUIUserAction.active;
-            return (object)t != null && t.currentMode == ToggleGUIUserAction.eGUIToggleModes.None;
+            return t != null && t.currentMode == ToggleGUIUserAction.eGUIToggleModes.None;
         }
 
         private void Update()
@@ -487,8 +487,8 @@ namespace RegimentsTacticalOrders
         {
             Camera cam = null;
             try { cam = CameraMarkerManager.GetCamera(eCameraMarkers.Main); } catch { }
-            if ((object)cam == null) cam = Camera.main;
-            if ((object)cam == null)
+            if (cam == null) cam = Camera.main;
+            if (cam == null)
                 return 1f;
 
             Vector3 cPos = cam.transform.position;
@@ -507,7 +507,7 @@ namespace RegimentsTacticalOrders
             out Vector3 resolvedWorldPos)
         {
             resolvedWorldPos = rawCursorWorldPos;
-            if ((object)parms == null || !GameQueries.isInScene)
+            if (parms == null || !GameQueries.isInScene)
                 return false;
 
             if (!TryGetIlluminationTacAidRadius(parms, out float illumRadius))
@@ -539,7 +539,7 @@ namespace RegimentsTacticalOrders
             status = eBacklightSnapStatus.None;
 
             var player = GameQueries.activePlayer;
-            if ((object)player == null)
+            if (player == null)
                 return false;
 
             // Strict Fog-of-War Fairness: ONLY enemy.IsSpotted() enemy platoons are ever considered!
@@ -550,7 +550,7 @@ namespace RegimentsTacticalOrders
                 for (int i = 0; i < enemies.Count && enemyCount < MaxSnapPlatoons; i++)
                 {
                     PlatoonCore e = enemies[i];
-                    if ((object)e == null || !e.isNotNull || e.isRetreating || !e.IsSpotted())
+                    if (e == null || !e.isNotNull || e.isRetreating || !e.IsSpotted())
                         continue;
 
                     Vector3 ep = e.cachedPosition;
@@ -569,7 +569,7 @@ namespace RegimentsTacticalOrders
                 for (int i = 0; i < friendlies.Count; i++)
                 {
                     PlatoonCore f = friendlies[i];
-                    if ((object)f == null || !f.isNotNull || f.isRetreating)
+                    if (f == null || !f.isNotNull || f.isRetreating)
                         continue;
 
                     Vector3 fp = f.cachedPosition;
@@ -644,7 +644,7 @@ namespace RegimentsTacticalOrders
 
             var buyCua = InputStateController.active?.currentContext as BuyTacAidUserAction
                       ?? BuyTacAidUserAction.instance;
-            if ((object)buyCua != null && buyCua.hasContext && buyCua.selectedItem != null && (object)buyCua.selectedItem.tacAidParameters != null)
+            if (buyCua != null && buyCua.hasContext && buyCua.selectedItem != null && buyCua.selectedItem.tacAidParameters != null)
             {
                 TacAidParametersBase cand = buyCua.selectedItem.tacAidParameters;
                 if (TryGetIlluminationTacAidRadius(cand, out illumRadiusMeters))
@@ -654,7 +654,7 @@ namespace RegimentsTacticalOrders
                 }
             }
 
-            if ((object)_trackedSpawnTacAidAction != null
+            if (_trackedSpawnTacAidAction != null
                 && _trackedSpawnTacAidAction.isActive
                 && (Time.frameCount - _trackedSpawnTacAidFrame) <= 2
                 && _trackedSpawnTacAidAction.tacAids != null)
@@ -663,7 +663,7 @@ namespace RegimentsTacticalOrders
                 if (idx >= 0 && idx < _trackedSpawnTacAidAction.tacAids.Count)
                 {
                     TacAidParametersBase cand = _trackedSpawnTacAidAction.tacAids[idx];
-                    if ((object)cand != null && TryGetIlluminationTacAidRadius(cand, out illumRadiusMeters))
+                    if (cand != null && TryGetIlluminationTacAidRadius(cand, out illumRadiusMeters))
                     {
                         parms = cand;
                         return true;
@@ -677,7 +677,7 @@ namespace RegimentsTacticalOrders
         internal bool TryGetIlluminationTacAidRadius(TacAidParametersBase parms, out float illumRadiusMeters)
         {
             illumRadiusMeters = DefaultIllumClusterEffectiveRadiusMeters;
-            if ((object)parms == null)
+            if (parms == null)
                 return false;
 
             int id = parms.GetInstanceID();
@@ -692,45 +692,45 @@ namespace RegimentsTacticalOrders
 
             IllumClusterController cluster = FindIllumClusterOnPrefabOrProjectile(parms.targetPrefab);
 
-            if ((object)cluster == null && parms is SensorTacAidParameters sensorParms)
+            if (cluster == null && parms is SensorTacAidParameters sensorParms)
                 cluster = FindIllumClusterOnPrefabOrProjectile(sensorParms.effectPrefab);
 
-            if ((object)cluster == null && parms is AffectTacAidParameters affectParms)
+            if (cluster == null && parms is AffectTacAidParameters affectParms)
                 cluster = FindIllumClusterOnPrefabOrProjectile(affectParms.buffEffectPrefab);
 
-            if ((object)cluster == null && parms is ArtyTacAidParameters artyParms && artyParms.projectileRecords != null)
+            if (cluster == null && parms is ArtyTacAidParameters artyParms && artyParms.projectileRecords != null)
             {
                 for (int i = 0; i < artyParms.projectileRecords.Count; i++)
                 {
                     var rec = artyParms.projectileRecords[i];
-                    if (rec == null || (object)rec.projectileToSpawn == null)
+                    if (rec == null || rec.projectileToSpawn == null)
                         continue;
 
                     cluster = FindIllumClusterOnPrefabOrProjectile(rec.projectileToSpawn);
-                    if ((object)cluster != null)
+                    if (cluster != null)
                         break;
                 }
             }
 
-            if ((object)cluster == null
+            if (cluster == null
                 && parms is AirStrikeTacAidParameters airParms
-                && (object)airParms.airPackage != null
+                && airParms.airPackage != null
                 && airParms.airPackage.weapons != null)
             {
                 var weapons = airParms.airPackage.weapons;
                 for (int i = 0; i < weapons.Count; i++)
                 {
                     var w = weapons[i];
-                    if (w == null || (object)w.projectilePrefab == null)
+                    if (w == null || w.projectilePrefab == null)
                         continue;
 
                     cluster = FindIllumClusterOnPrefabOrProjectile(w.projectilePrefab);
-                    if ((object)cluster != null)
+                    if (cluster != null)
                         break;
                 }
             }
 
-            if ((object)cluster != null)
+            if (cluster != null)
             {
                 isIllum = true;
                 resolvedRadius = cluster.lightRadius * IlluminationManager.lightRadiusFrac;
@@ -772,11 +772,11 @@ namespace RegimentsTacticalOrders
 
         private static IllumClusterController FindIllumClusterOnPrefabOrProjectile(GameObject prefab)
         {
-            if ((object)prefab == null)
+            if (prefab == null)
                 return null;
 
             IllumClusterController direct = prefab.GetComponentInChildren<IllumClusterController>(true);
-            if ((object)direct != null)
+            if (direct != null)
                 return direct;
 
             ProjectileWarheads[] warheadModules = prefab.GetComponentsInChildren<ProjectileWarheads>(true);
@@ -786,12 +786,12 @@ namespace RegimentsTacticalOrders
             for (int i = 0; i < warheadModules.Length; i++)
             {
                 ProjectileWarheads pwm = warheadModules[i];
-                if ((object)pwm == null)
+                if (pwm == null)
                     continue;
 
                 IllumClusterController found = FindIllumClusterOnWarheadAsset(pwm.hardWarhead)
                                             ?? FindIllumClusterOnWarheadAsset(pwm.softWarhead);
-                if ((object)found != null)
+                if (found != null)
                     return found;
 
                 if (pwm.warheadsAsList != null)
@@ -799,7 +799,7 @@ namespace RegimentsTacticalOrders
                     for (int w = 0; w < pwm.warheadsAsList.Count; w++)
                     {
                         found = FindIllumClusterOnWarheadAsset(pwm.warheadsAsList[w]);
-                        if ((object)found != null)
+                        if (found != null)
                             return found;
                     }
                 }
@@ -813,27 +813,27 @@ namespace RegimentsTacticalOrders
             if (warheadAsset == null)
                 return null;
 
-            if (WarheadHitEffectField?.GetValue(warheadAsset) is GameObject hitFx && (object)hitFx != null)
+            if (WarheadHitEffectField?.GetValue(warheadAsset) is GameObject hitFx && hitFx != null)
             {
                 var c = hitFx.GetComponentInChildren<IllumClusterController>(true);
-                if ((object)c != null)
+                if (c != null)
                     return c;
             }
 
-            if (WarheadAirHitEffectField?.GetValue(warheadAsset) is GameObject airHitFx && (object)airHitFx != null)
+            if (WarheadAirHitEffectField?.GetValue(warheadAsset) is GameObject airHitFx && airHitFx != null)
             {
                 var c = airHitFx.GetComponentInChildren<IllumClusterController>(true);
-                if ((object)c != null)
+                if (c != null)
                     return c;
             }
 
             if (AirburstWarheadType != null
                 && AirburstWarheadType.IsInstanceOfType(warheadAsset)
                 && AirburstEffectField?.GetValue(warheadAsset) is GameObject airburstFx
-                && (object)airburstFx != null)
+                && airburstFx != null)
             {
                 var c = airburstFx.GetComponentInChildren<IllumClusterController>(true);
-                if ((object)c != null)
+                if (c != null)
                     return c;
             }
 
@@ -842,11 +842,11 @@ namespace RegimentsTacticalOrders
                 for (int i = 0; i < extras.Count; i++)
                 {
                     GameObject extraFx = extras[i];
-                    if ((object)extraFx == null)
+                    if (extraFx == null)
                         continue;
 
                     var c = extraFx.GetComponentInChildren<IllumClusterController>(true);
-                    if ((object)c != null)
+                    if (c != null)
                         return c;
                 }
             }
@@ -889,9 +889,9 @@ namespace RegimentsTacticalOrders
                 {
                     Camera cam = null;
                     try { cam = CameraMarkerManager.GetCamera(eCameraMarkers.Main); } catch { }
-                    if ((object)cam == null) cam = Camera.main;
+                    if (cam == null) cam = Camera.main;
 
-                    if ((object)cam != null)
+                    if (cam != null)
                     {
                         Vector3 anchorWorld = _hasValidSnapThisFrame
                             ? (_snappedWorldThisFrame + Vector3.up * 10f)
@@ -1047,17 +1047,17 @@ namespace RegimentsTacticalOrders
     {
         private static void Prefix(TacAidFactory __instance, TacAidArticleInstance taai, ref Vector3 position)
         {
-            if ((object)__instance == null
+            if (__instance == null
                 || taai == null
-                || (object)taai.tacAidParameters == null
+                || taai.tacAidParameters == null
                 || GameQueries.activePlayer == null
-                || (object)__instance != (object)GameQueries.activePlayer.tacAidFactory)
+                || __instance != GameQueries.activePlayer.tacAidFactory)
             {
                 return;
             }
 
             var buyCua = BuyTacAidUserAction.instance;
-            if ((object)buyCua == null || !buyCua.hasContext)
+            if (buyCua == null || !buyCua.hasContext)
                 return;
 
             if (NightIllumDirector.EnsureInstance().TryResolvePlacementAimPosition(taai.tacAidParameters, position, out Vector3 snappedPos))
@@ -1073,10 +1073,10 @@ namespace RegimentsTacticalOrders
         private static void Prefix(TacAidFactory __instance, TacAidParametersBase tacAidParameters, ref Vector3 position)
         {
             if (!NightIllumDirector.IsInPlayerSpawnTacAidCursor
-                || (object)__instance == null
-                || (object)tacAidParameters == null
+                || __instance == null
+                || tacAidParameters == null
                 || GameQueries.activePlayer == null
-                || (object)__instance != (object)GameQueries.activePlayer.tacAidFactory)
+                || __instance != GameQueries.activePlayer.tacAidFactory)
             {
                 return;
             }

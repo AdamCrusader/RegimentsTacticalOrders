@@ -627,11 +627,67 @@ def assert_safe_output_path(out_dir: Path, allow_external_temp: bool = False) ->
     return resolved
 
 
+# Preferred accent keywords per Winds of Change nationality tag for E:\VO Database casting
+NATIONALITY_ACCENT_PREFS: dict[str, tuple[str, ...]] = {
+    "us": ("american", "north american", "general american", "us"),
+    "ussr": ("russian", "slavic", "eastern european", "polish", "czech"),
+    "frg": ("german", "austrian", "central european", "european"),
+    "gdr": ("german", "central european", "slavic", "european"),
+    "uk": ("british", "english", "scottish", "welsh", "rp", "uk"),
+    "bel": ("french", "belgian", "dutch", "european", "british"),
+    "fra": ("french", "european"),
+    "pol": ("polish", "slavic", "eastern european"),
+    "csla": ("czech", "slavic", "central european", "eastern european"),
+    "can": ("canadian", "american", "north american", "british"),
+    "nld": ("dutch", "german", "european", "british"),
+}
+
+MILITARY_STANDING_KEYWORDS: frozenset[str] = frozenset({
+    "soldier", "officer", "commander", "guard", "knight", "mercenary",
+    "warrior", "leader", "veteran", "military", "captain", "general",
+})
+
+
+def _parse_character_profile_frontmatter(profile_path: Path) -> dict[str, Any] | None:
+    """Parse JSON frontmatter block (`---\\n{...}\\n---`) from E:\\VO Database character_profile.md."""
+    try:
+        text = profile_path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    if not text.startswith("---"):
+        return None
+    end_idx = text.find("\n---", 3)
+    if end_idx < 0:
+        return None
+    raw_json = text[3:end_idx].strip()
+    if not raw_json.startswith("{"):
+        return None
+    try:
+        parsed = json.loads(raw_json)
+        return parsed if isinstance(parsed, dict) else None
+    except json.JSONDecodeError:
+        return None
+
+
+def _voice_has_usable_ref_slot(voice_dir: Path) -> bool:
+    """Check quickly whether a donor folder has at least one pre-built ref_<emotion>.wav + slots.jsonl."""
+    if not (voice_dir / "record.jsonl").is_file():
+        return False
+    slots_file = voice_dir / "slots.jsonl"
+    if slots_file.is_file():
+        for emo in PREFERRED_SLOT_EMOTIONS:
+            rw = voice_dir / f"ref_{emo}.wav"
+            if rw.is_file() and rw.stat().st_size > 44:
+                return True
+    return _voice_dir_has_wav(voice_dir)
+
+
 def inspect_readonly_vo_database(vo_db_path: Path, max_sample_voices: int = 32) -> dict[str, Any]:
     """
-    Read-only presence & donor discovery of E:\\VO Database (zero writes, zero prose extraction).
-    Discovers `<game>:<voice>` directories containing `record.jsonl` + reference `.wav` clips.
-    Falls back cleanly to synthetic dry-run metadata if E:\\VO Database is unmounted.
+    Read-only presence & profile-screened donor discovery of E:\\VO Database (zero writes).
+    Screens adult/veteran human male military-register candidates using character_profile.md
+    JSON frontmatter (gender, kind, age_band, accent, standing/archetypes, pitch_hz_median,
+    rate_wps_median >= 2.0). Falls back cleanly if unmounted or in lightweight test sandboxes.
     """
     info: dict[str, Any] = {
         "configured_path": str(vo_db_path),
@@ -641,7 +697,9 @@ def inspect_readonly_vo_database(vo_db_path: Path, max_sample_voices: int = 32) 
         "donors_dir_present": False,
         "discovered_game_buckets": 0,
         "discovered_donor_entries": 0,
+        "screened_military_candidates": 0,
         "sample_donor_ids": [],
+        "screened_candidates": [],
     }
 
     try:
@@ -660,6 +718,7 @@ def inspect_readonly_vo_database(vo_db_path: Path, max_sample_voices: int = 32) 
     if donors_dir.is_dir():
         info["donors_dir_present"] = True
         discovered_ids: list[str] = []
+        screened_candidates: list[dict[str, Any]] = []
         total_voice_dirs = 0
         game_buckets = 0
         try:
@@ -691,16 +750,69 @@ def inspect_readonly_vo_database(vo_db_path: Path, max_sample_voices: int = 32) 
                     if not sub.is_dir():
                         continue
                     total_voice_dirs += 1
-                    if len(discovered_ids) < max_sample_voices:
-                        vdir = Path(sub.path)
-                        if (vdir / "record.jsonl").is_file() and _voice_dir_has_wav(vdir):
-                            discovered_ids.append(f"{top.name}:{sub.name}")
+                    vdir = Path(sub.path)
+                    slot_id = f"{top.name}:{sub.name}"
+                    if len(discovered_ids) < max_sample_voices and (vdir / "record.jsonl").is_file() and _voice_dir_has_wav(vdir):
+                        discovered_ids.append(slot_id)
+
+                    prof_path = vdir / "character_profile.md"
+                    if not prof_path.is_file():
+                        continue
+                    prof = _parse_character_profile_frontmatter(prof_path)
+                    if not prof:
+                        continue
+
+                    gender = str(prof.get("gender") or "").strip().lower()
+                    kind = str(prof.get("kind") or "").strip().lower()
+                    race = str(prof.get("race") or "").strip().lower()
+                    age_band = str(prof.get("age_band") or "").strip().lower()
+                    if gender not in ("m", "male"):
+                        continue
+                    if kind not in ("human", ""):
+                        continue
+                    if any(bad in race for bad in ("goblin", "orc", "gnoll", "bugbear", "troll", "demon", "monster", "undead", "kobold", "gith")):
+                        continue
+                    if age_band in ("child", "kid", "teen"):
+                        continue
+
+                    vocal = prof.get("vocal") if isinstance(prof.get("vocal"), dict) else {}
+                    pitch = float(vocal.get("pitch_hz_median") or 0.0)
+                    wps = float(vocal.get("rate_wps_median") or 0.0)
+                    clips = int(vocal.get("clips") or 0)
+                    if not (85.0 <= pitch <= 165.0):
+                        continue
+                    if wps < DONOR_GATE_SPEC["words_per_sec_min"] or clips < 12:
+                        continue
+                    if not _voice_has_usable_ref_slot(vdir):
+                        continue
+
+                    standing = str(prof.get("standing") or "").strip().lower()
+                    accent = str(prof.get("accent") or "").strip().lower()
+                    archetypes = [str(a).strip().lower() for a in (prof.get("archetypes") or []) if isinstance(a, str)]
+                    mil_hits = (1 if standing in MILITARY_STANDING_KEYWORDS else 0) + sum(
+                        1 for a in archetypes if a in MILITARY_STANDING_KEYWORDS
+                    )
+
+                    screened_candidates.append({
+                        "slot_id": slot_id,
+                        "game": top.name.lower(),
+                        "name": str(prof.get("name") or sub.name),
+                        "accent": accent,
+                        "standing": standing,
+                        "age_band": age_band,
+                        "pitch_hz": round(pitch, 2),
+                        "wps": round(wps, 2),
+                        "clips": clips,
+                        "military_score": mil_hits,
+                    })
         except OSError:
             pass
 
         info["discovered_game_buckets"] = game_buckets
         info["discovered_donor_entries"] = total_voice_dirs
+        info["screened_military_candidates"] = len(screened_candidates)
         info["sample_donor_ids"] = discovered_ids
+        info["screened_candidates"] = screened_candidates
 
     return info
 
@@ -919,17 +1031,44 @@ def resolve_donor_references_for_batch(
     return resolved
 
 
+def _score_candidate_for_nationality(
+    cand: dict[str, Any],
+    tag: str,
+    target_pitch_mid: float,
+) -> tuple[int, float, int, str]:
+    """Rank screened adult male human candidates by accent match, military register, modern clarity, and pitch fit."""
+    prefs = NATIONALITY_ACCENT_PREFS.get(tag, ())
+    accent = str(cand.get("accent") or "")
+    accent_rank = 0
+    for idx, pref in enumerate(prefs):
+        if pref and pref in accent:
+            accent_rank = 100 - idx * 15
+            break
+
+    mil_score = int(cand.get("military_score") or 0) * 18
+    game_bonus = {"cyberpunk2077": 14, "kcd2": 12, "witcher3": 10, "bg3": 8, "deadfire": 6}.get(
+        str(cand.get("game") or ""), 4
+    )
+    clip_bonus = min(15, int(cand.get("clips") or 0) // 10)
+    pitch_penalty = -abs(float(cand.get("pitch_hz") or 118.0) - target_pitch_mid) * 0.25
+    total_score = accent_rank + mil_score + game_bonus + clip_bonus
+    return (total_score, pitch_penalty, int(cand.get("clips") or 0), str(cand.get("slot_id") or ""))
+
+
 def build_cast_and_lines_plan(
     vo_db_info: dict[str, Any],
     selected_tags: set[str] | None = None,
     takes_per_key: int = 2,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """
-    Build deterministic 11-nationality cast assignments (with >= 18 Hz pitch separation targets)
-    and procedural Cold War VHF brevity lines matching `NationalityCallsignFormatter.VoicePackKey`.
+    Build deterministic 11-nationality cast assignments (with >= 18 Hz pitch separation targets
+    and profile-screened adult male military-register donors) and procedural Cold War VHF brevity
+    lines matching `NationalityCallsignFormatter.VoicePackKey`.
     """
     takes = max(1, min(4, int(takes_per_key)))
     sample_donors: list[str] = list(vo_db_info.get("sample_donor_ids") or [])
+    screened: list[dict[str, Any]] = list(vo_db_info.get("screened_candidates") or [])
+    used_slots: set[str] = set()
     cast_plan: list[dict[str, Any]] = []
     lines_plan: list[dict[str, Any]] = []
 
@@ -938,17 +1077,45 @@ def build_cast_and_lines_plan(
         if selected_tags and tag not in selected_tags:
             continue
 
-        donor_slot_a = (
-            sample_donors[(idx * 2) % len(sample_donors)]
-            if len(sample_donors) >= 2
-            else (sample_donors[0] if len(sample_donors) == 1 else f"synthetic_donor_{tag}_cmdr_a")
-        )
-        donor_slot_b = (
-            sample_donors[(idx * 2 + 1) % len(sample_donors)]
-            if len(sample_donors) >= 2
-            else (sample_donors[0] if len(sample_donors) == 1 else f"synthetic_donor_{tag}_hq_b")
-        )
-        donor_source_mode = "readonly_vo_db_candidate" if sample_donors else "synthetic_dry_run_slot"
+        pitch_band = nat["pitch_band_hz"]
+        target_pitch_mid = 0.5 * (float(pitch_band[0]) + float(pitch_band[1]))
+
+        picked_a_meta: dict[str, Any] | None = None
+        picked_b_meta: dict[str, Any] | None = None
+
+        if len(screened) >= 2:
+            avail = [c for c in screened if c["slot_id"] not in used_slots]
+            if len(avail) < 2:
+                avail = list(screened)
+            ranked = sorted(
+                avail,
+                key=lambda c: _score_candidate_for_nationality(c, tag, target_pitch_mid),
+                reverse=True,
+            )
+            picked_a_meta = ranked[0]
+            used_slots.add(picked_a_meta["slot_id"])
+            pitch_a = float(picked_a_meta["pitch_hz"])
+
+            # Pick HQ/SIGINT officer with >= 18 Hz pitch separation from platoon commander
+            sep_candidates = [c for c in ranked[1:] if abs(float(c["pitch_hz"]) - pitch_a) >= 18.0]
+            picked_b_meta = sep_candidates[0] if sep_candidates else ranked[1]
+            used_slots.add(picked_b_meta["slot_id"])
+
+            donor_slot_a = picked_a_meta["slot_id"]
+            donor_slot_b = picked_b_meta["slot_id"]
+            donor_source_mode = "readonly_vo_db_profile_screened"
+        else:
+            donor_slot_a = (
+                sample_donors[(idx * 2) % len(sample_donors)]
+                if len(sample_donors) >= 2
+                else (sample_donors[0] if len(sample_donors) == 1 else f"synthetic_donor_{tag}_cmdr_a")
+            )
+            donor_slot_b = (
+                sample_donors[(idx * 2 + 1) % len(sample_donors)]
+                if len(sample_donors) >= 2
+                else (sample_donors[0] if len(sample_donors) == 1 else f"synthetic_donor_{tag}_hq_b")
+            )
+            donor_source_mode = "readonly_vo_db_candidate" if sample_donors else "synthetic_dry_run_slot"
 
         cast_entry = {
             "nationality_enum_id": nat["enum_id"],
@@ -958,6 +1125,10 @@ def build_cast_and_lines_plan(
             "accent_and_role_direction": nat["accent_profile"],
             "platoon_donor_slot": donor_slot_a,
             "hq_sigint_donor_slot": donor_slot_b,
+            "platoon_donor_pitch_hz": picked_a_meta["pitch_hz"] if picked_a_meta else None,
+            "hq_sigint_donor_pitch_hz": picked_b_meta["pitch_hz"] if picked_b_meta else None,
+            "platoon_donor_accent": picked_a_meta["accent"] if picked_a_meta else None,
+            "hq_sigint_donor_accent": picked_b_meta["accent"] if picked_b_meta else None,
             "donor_source_mode": donor_source_mode,
             "min_co_net_pitch_separation_hz": 18.0,
             "target_pitch_band_hz": nat["pitch_band_hz"],

@@ -26,8 +26,20 @@ namespace Regiments.RedStormRadioNet
     /// </summary>
     internal static class BattleCommsHooks
     {
-        internal static readonly FieldInfo FiVisionTimeSinceNoReports =
-            typeof(PlatoonVision).GetField("timeSinceNoReports", BindingFlags.Instance | BindingFlags.NonPublic);
+        internal static readonly AccessTools.FieldRef<PlatoonVision, float> VisionTimeSinceNoReportsRef =
+            TryCreateVisionTimeSinceNoReportsRef();
+
+        private static AccessTools.FieldRef<PlatoonVision, float> TryCreateVisionTimeSinceNoReportsRef()
+        {
+            try
+            {
+                return AccessTools.FieldRefAccess<PlatoonVision, float>("timeSinceNoReports");
+            }
+            catch
+            {
+                return null;
+            }
+        }
 
         private static int _sigintAnnouncementScopeDepth;
         private static int _sigintWaveSequence;
@@ -587,19 +599,24 @@ namespace Regiments.RedStormRadioNet
         private static void Prefix(PlatoonVision __instance, out bool __state)
         {
             __state = false;
-            if (__instance != null && __instance.hasBasicSensor && BattleCommsHooks.FiVisionTimeSinceNoReports != null)
+            var timeRef = BattleCommsHooks.VisionTimeSinceNoReportsRef;
+            if (__instance != null && __instance.hasBasicSensor && timeRef != null)
             {
-                float t = (float)BattleCommsHooks.FiVisionTimeSinceNoReports.GetValue(__instance);
+                float t = timeRef(__instance);
                 __state = (t + Time.deltaTime) > 30.0f;
             }
         }
 
         private static void Postfix(PlatoonVision __instance, bool __state)
         {
-            if (!__state || __instance == null || BattleCommsHooks.FiVisionTimeSinceNoReports == null)
+            if (!__state || __instance == null)
                 return;
 
-            float after = (float)BattleCommsHooks.FiVisionTimeSinceNoReports.GetValue(__instance);
+            var timeRef = BattleCommsHooks.VisionTimeSinceNoReportsRef;
+            if (timeRef == null)
+                return;
+
+            float after = timeRef(__instance);
             if (after == 0f)
             {
                 BattleCommsHooks.OnPlatoonInitialContactTransition(__instance);

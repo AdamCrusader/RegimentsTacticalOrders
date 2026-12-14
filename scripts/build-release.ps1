@@ -267,6 +267,13 @@ try {
             Copy-Item -Path $ModDllPath -Destination (Join-Path $pDir "RegimentsTacticalOrders.dll") -Force
         }
 
+        # Bundle all 4 optional companion DLLs inside Setup.exe payload.zip for checkbox selection
+        $PayloadPluginsDir = Join-Path $PayloadStage "BepInEx\plugins"
+        Copy-Item -Path $BlackBoxDllPath -Destination (Join-Path $PayloadPluginsDir "Regiments.BlackBoxTacView.dll") -Force
+        Copy-Item -Path $RadioNetDllPath -Destination (Join-Path $PayloadPluginsDir "Regiments.RedStormRadioNet.dll") -Force
+        Copy-Item -Path $XoDoctrineDllPath -Destination (Join-Path $PayloadPluginsDir "Regiments.XODoctrineAI.dll") -Force
+        Copy-Item -Path $TheaterDllPath -Destination (Join-Path $PayloadPluginsDir "Regiments.OperationalTheater.dll") -Force
+
         foreach ($dir in @($BbAllInOneStage, $BbPluginOnlyStage)) {
             $pDir = Join-Path $dir "BepInEx\plugins"
             New-Item -ItemType Directory -Force -Path $pDir | Out-Null
@@ -277,6 +284,21 @@ try {
             $pDir = Join-Path $dir "BepInEx\plugins"
             New-Item -ItemType Directory -Force -Path $pDir | Out-Null
             Copy-Item -Path $RadioNetDllPath -Destination (Join-Path $pDir "Regiments.RedStormRadioNet.dll") -Force
+        }
+
+        # Include synthesized Cold War VHF voice packs if generated under build/radio_vo/packs/
+        $RadioVoPacksSource = Join-Path $RepoRoot "build\radio_vo\packs"
+        $HasVoicePack = (Test-Path $RadioVoPacksSource) -and (@(Get-ChildItem -Path $RadioVoPacksSource -Recurse -File -Filter "*.ogg" -ErrorAction SilentlyContinue).Count -gt 0)
+        $RnVoicePackStage = Join-Path $StageRoot "rn_voicepack"
+        $RnVoicePackZip = Join-Path $ReleaseDir "RegimentsRedStormRadioNet_v${RadioNetVersion}_VoicePack.zip"
+        if ($HasVoicePack) {
+            $rnAllPacksDst = Join-Path $RnAllInOneStage "BepInEx\plugins\RedStormRadioNet\packs"
+            New-Item -ItemType Directory -Force -Path $rnAllPacksDst | Out-Null
+            Copy-Item -Path (Join-Path $RadioVoPacksSource "*") -Destination $rnAllPacksDst -Recurse -Force
+
+            $rnVpPacksDst = Join-Path $RnVoicePackStage "BepInEx\plugins\RedStormRadioNet\packs"
+            New-Item -ItemType Directory -Force -Path $rnVpPacksDst | Out-Null
+            Copy-Item -Path (Join-Path $RadioVoPacksSource "*") -Destination $rnVpPacksDst -Recurse -Force
         }
 
         foreach ($dir in @($XoAllInOneStage, $XoPluginOnlyStage)) {
@@ -332,6 +354,11 @@ try {
         New-NormalizedZip -SourceDir $XoPluginOnlyStage -DestinationZip $XoPluginOnlyZip
         New-NormalizedZip -SourceDir $OtAllInOneStage -DestinationZip $OtAllInOneZip
         New-NormalizedZip -SourceDir $OtPluginOnlyStage -DestinationZip $OtPluginOnlyZip
+        if ($HasVoicePack) {
+            New-NormalizedZip -SourceDir $RnVoicePackStage -DestinationZip $RnVoicePackZip
+        } elseif (Test-Path $RnVoicePackZip) {
+            Remove-Item $RnVoicePackZip -Force
+        }
 
         # 6. Build standalone Setup.exe with embedded payload.zip + custom icon
         Write-Host "[6/8] Building standalone Setup.exe (Option A)..." -ForegroundColor Cyan
@@ -359,6 +386,7 @@ try {
         # 7. Generate SHA256SUMS.txt & release_notes_v<Version>.md
         Write-Host "[7/8] Generating SHA256SUMS.txt and GitHub release notes..." -ForegroundColor Cyan
         $Artifacts = @($SetupExe, $AllInOneZip, $PluginOnlyZip, $BbAllInOneZip, $BbPluginOnlyZip, $RnAllInOneZip, $RnPluginOnlyZip, $XoAllInOneZip, $XoPluginOnlyZip, $OtAllInOneZip, $OtPluginOnlyZip)
+        if ($HasVoicePack) { $Artifacts += $RnVoicePackZip }
         $ShaLines = foreach ($art in $Artifacts) {
             $h = (Get-FileHash -Path $art -Algorithm SHA256).Hash.ToLowerInvariant()
             $n = Split-Path -Leaf $art

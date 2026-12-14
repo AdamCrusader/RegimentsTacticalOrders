@@ -65,6 +65,7 @@ namespace RegimentsModSuite.Tests
                 ("NightIllumMathTests.ComputeEffectiveSightRange_NightAndFlarePools_AttenuatesNonThermalAndRestoresWhenBacklit", NightIllumMathTests.ComputeEffectiveSightRange_NightAndFlarePools_AttenuatesNonThermalAndRestoresWhenBacklit),
                 ("NightIllumMathTests.TrySnapBacklightFlareAim_Offsets200mBehindEnemyAndProtectsFriendlyNonThermalScouts", NightIllumMathTests.TrySnapBacklightFlareAim_Offsets200mBehindEnemyAndProtectsFriendlyNonThermalScouts),
                 ("NightIllumMathTests.TrySnapBacklightFlareAim_Full900mIllumClusterRadius_Enforces990mStealthClearanceAndKeepsEnemyLit", NightIllumMathTests.TrySnapBacklightFlareAim_Full900mIllumClusterRadius_Enforces990mStealthClearanceAndKeepsEnemyLit),
+                ("NightIllumMathTests.NightIllumDirector_NeverBypassesUnityObjectLifetimeWithObjectCast", NightIllumMathTests.NightIllumDirector_NeverBypassesUnityObjectLifetimeWithObjectCast),
                 ("AaAmbushLogicTests.ShouldOpenFire_HoldsUntil78PercentNoEscapeAndReholdsBeyond105Percent", AaAmbushLogicTests.ShouldOpenFire_HoldsUntil78PercentNoEscapeAndReholdsBeyond105Percent),
                 ("AaAmbushLogicTests.IsPureDedicatedAaSelection_MixedTanksAndAa_ReturnsFalse", AaAmbushLogicTests.IsPureDedicatedAaSelection_MixedTanksAndAa_ReturnsFalse),
                 ("AaAmbushLogicTests.GroundSelfDefenseAndUnitClassification_ProtectsAt900mAndRejectsPintleMgTanks", AaAmbushLogicTests.GroundSelfDefenseAndUnitClassification_ProtectsAt900mAndRejectsPintleMgTanks),

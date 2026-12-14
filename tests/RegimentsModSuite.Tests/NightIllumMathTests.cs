@@ -255,5 +255,28 @@ namespace RegimentsModSuite.Tests
                 Float2.Distance(aimDeepBacklight, closeFrontalObserver[0]) >= safeClearance,
                 $"Frontal non-thermal observer must remain >= 990m outside flare center, actual={Float2.Distance(aimDeepBacklight, closeFrontalObserver[0]):F1}m.");
         }
+
+        public static void NightIllumDirector_NeverBypassesUnityObjectLifetimeWithObjectCast()
+        {
+            string repoRoot = FindRepoRoot();
+            string path = System.IO.Path.Combine(repoRoot, "Recon", "NightIllumDirector.cs");
+            AssertEx.True(System.IO.File.Exists(path), $"Expected NightIllumDirector.cs at {path}");
+            string src = System.IO.File.ReadAllText(path);
+            AssertEx.False(
+                src.Contains("(object)"),
+                "Recon/NightIllumDirector.cs must never cast UnityEngine.Object to (object) for null/equality checks (bypasses m_CachedPtr destruction check).");
+        }
+
+        private static string FindRepoRoot()
+        {
+            string dir = AppDomain.CurrentDomain.BaseDirectory;
+            for (int i = 0; i < 8 && !string.IsNullOrEmpty(dir); i++)
+            {
+                if (System.IO.File.Exists(System.IO.Path.Combine(dir, "RegimentsTacticalOrders.csproj")))
+                    return dir;
+                dir = System.IO.Path.GetDirectoryName(dir);
+            }
+            throw new InvalidOperationException("Could not locate RegimentsTacticalOrders repo root from test binary directory.");
+        }
     }
 }

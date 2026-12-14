@@ -8,6 +8,22 @@ using System.Reflection;
 
 namespace RegimentsTacticalOrders.Installer
 {
+    public sealed class CompanionModDescriptor
+    {
+        public string Id { get; }
+        public string DisplayName { get; }
+        public string DllFileName { get; }
+        public string ConfigFileName { get; }
+
+        public CompanionModDescriptor(string id, string displayName, string dllFileName, string configFileName)
+        {
+            Id = id;
+            DisplayName = displayName;
+            DllFileName = dllFileName;
+            ConfigFileName = configFileName;
+        }
+    }
+
     public sealed class InstallState
     {
         public bool IsValidGameDir { get; set; }
@@ -15,6 +31,7 @@ namespace RegimentsTacticalOrders.Installer
         public bool HasMod { get; set; }
         public string InstalledModVersion { get; set; }
         public bool HasModConfig { get; set; }
+        public IReadOnlyList<string> InstalledCompanionIds { get; set; } = Array.Empty<string>();
         public IReadOnlyList<string> OtherPluginFiles { get; set; } = Array.Empty<string>();
     }
 
@@ -82,6 +99,24 @@ namespace RegimentsTacticalOrders.Installer
         private const string ModLicenseFileName = "RegimentsTacticalOrders.THIRD_PARTY_LICENSES.txt";
         private const string ModConfigFileName = "com.regiments.tacticalorders.cfg";
 
+        public static IReadOnlyList<CompanionModDescriptor> CompanionMods { get; } = new[]
+        {
+            new CompanionModDescriptor("blackbox", "BlackBox 3D TacView (F7 / Shift+F7)", "Regiments.BlackBoxTacView.dll", "com.regiments.blackboxtacview.cfg"),
+            new CompanionModDescriptor("radionet", "Red Storm Radio Net (F9 / Shift+F9)", "Regiments.RedStormRadioNet.dll", "com.regiments.redstormradionet.cfg"),
+            new CompanionModDescriptor("xodoctrine", "XO Doctrine AI (F6 / Shift+F6)", "Regiments.XODoctrineAI.dll", "com.regiments.xodoctrineai.cfg"),
+            new CompanionModDescriptor("theater", "1989 Operational Theater (Tab in War Paths)", "Regiments.OperationalTheater.dll", "com.regiments.operationaltheater.cfg"),
+        };
+
+        private static readonly HashSet<string> OwnedPluginDllNames = BuildOwnedPluginDllNames();
+
+        private static HashSet<string> BuildOwnedPluginDllNames()
+        {
+            var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ModDllFileName };
+            foreach (CompanionModDescriptor comp in CompanionMods)
+                set.Add(comp.DllFileName);
+            return set;
+        }
+
         private readonly Func<Stream> _payloadStreamFactory;
         private readonly Func<string, bool> _isGameRunningCheck;
 
@@ -116,8 +151,16 @@ namespace RegimentsTacticalOrders.Installer
             if (hasMod)
                 modVersion = TryReadModVersion(modDll);
 
+            var installedCompanions = new List<string>();
+            string pluginsDir = Path.Combine(root, "BepInEx", "plugins");
+            foreach (CompanionModDescriptor comp in CompanionMods)
+            {
+                if (File.Exists(Path.Combine(pluginsDir, comp.DllFileName)))
+                    installedCompanions.Add(comp.Id);
+            }
+
             var otherPlugins = new List<string>();
-            CollectOtherDlls(Path.Combine(root, "BepInEx", "plugins"), otherPlugins);
+            CollectOtherDlls(pluginsDir, otherPlugins);
             CollectOtherDlls(Path.Combine(root, "BepInEx", "patchers"), otherPlugins);
 
             return new InstallState
@@ -127,6 +170,7 @@ namespace RegimentsTacticalOrders.Installer
                 HasMod = hasMod,
                 InstalledModVersion = modVersion,
                 HasModConfig = File.Exists(modCfg),
+                InstalledCompanionIds = installedCompanions,
                 OtherPluginFiles = otherPlugins
             };
         }
@@ -173,7 +217,7 @@ namespace RegimentsTacticalOrders.Installer
             }
         }
 
-        public OperationResult InstallOrUpdate(string gameRoot)
+        public OperationResult InstallOrUpdate(string gameRoot, IReadOnlyCollection<string> selectedCompanionIds = null)
         {
             GameLocationResult validation = GameLocator.ValidateGameRoot(gameRoot);
             if (!validation.IsValid)
@@ -193,6 +237,10 @@ namespace RegimentsTacticalOrders.Installer
                 return OperationResult.Fail(installWriteErr, requiresElevation: installNeedsAdmin);
             }
 
+            HashSet<string> selectedSet = selectedCompanionIds != null
+                ? new HashSet<string>(selectedCompanionIds, StringComparer.OrdinalIgnoreCase)
+                : null;
+
             try
             {
                 using (Stream payloadStream = _payloadStreamFactory())
@@ -206,12 +254,23 @@ namespace RegimentsTacticalOrders.Installer
                     Dictionary<string, long> extractedExpectedSizes;
                     using (var archive = new ZipArchive(payloadStream, ZipArchiveMode.Read))
                     {
-                        extractedExpectedSizes = ExtractPayloadArchive(archive, root);
+                        extractedExpectedSizes = ExtractPayloadArchive(archive, root, selectedSet);
                     }
 
                     string sizeVerifyError = VerifyExtractedFileSizes(extractedExpectedSizes);
                     if (!string.IsNullOrEmpty(sizeVerifyError))
                         return OperationResult.Fail(sizeVerifyError);
+                }
+
+                // If caller explicitly supplied companion selections, remove any unselected companion DLLs
+                if (selectedSet != null)
+                {
+                    string pluginsDir = Path.Combine(root, "BepInEx", "plugins");
+                    foreach (CompanionModDescriptor comp in CompanionMods)
+                    {
+                        if (!selectedSet.Contains(comp.Id))
+                            DeleteFileIfExists(Path.Combine(pluginsDir, comp.DllFileName));
+                    }
                 }
 
                 // Post-install required file & non-zero size verification
@@ -230,8 +289,19 @@ namespace RegimentsTacticalOrders.Installer
                         return OperationResult.Fail($"Install verification failed: expected file missing or empty ({Path.GetFileName(required)}).");
                 }
 
+                int installedCompCount = 0;
+                foreach (CompanionModDescriptor comp in CompanionMods)
+                {
+                    if (File.Exists(Path.Combine(root, "BepInEx", "plugins", comp.DllFileName)))
+                        installedCompCount++;
+                }
+
+                string compSuffix = installedCompCount > 0
+                    ? $" + {installedCompCount} companion mod{(installedCompCount == 1 ? "" : "s")}"
+                    : string.Empty;
+
                 return OperationResult.Ok(
-                    $"Installed Regiments Tactical Orders v{BundledModVersion} (with BepInEx {BundledBepInExVersion}). Launch Regiments normally to play.");
+                    $"Installed Regiments Tactical Orders v{BundledModVersion}{compSuffix} (with BepInEx {BundledBepInExVersion}). Launch Regiments normally to play.");
             }
             catch (UnauthorizedAccessException)
             {
@@ -275,9 +345,15 @@ namespace RegimentsTacticalOrders.Installer
 
                 DeleteFileIfExists(Path.Combine(root, "BepInEx", "plugins", ModDllFileName));
                 DeleteFileIfExists(Path.Combine(root, "BepInEx", "plugins", ModLicenseFileName));
+                foreach (CompanionModDescriptor comp in CompanionMods)
+                    DeleteFileIfExists(Path.Combine(root, "BepInEx", "plugins", comp.DllFileName));
 
                 if (removeModConfig)
+                {
                     DeleteFileIfExists(Path.Combine(root, "BepInEx", "config", ModConfigFileName));
+                    foreach (CompanionModDescriptor comp in CompanionMods)
+                        DeleteFileIfExists(Path.Combine(root, "BepInEx", "config", comp.ConfigFileName));
+                }
 
                 bool hasOtherMods = state.OtherPluginFiles.Count > 0;
                 if (!hasOtherMods && removeUnusedBepInEx)
@@ -343,7 +419,10 @@ namespace RegimentsTacticalOrders.Installer
             return null;
         }
 
-        private static Dictionary<string, long> ExtractPayloadArchive(ZipArchive archive, string gameRoot)
+        private static Dictionary<string, long> ExtractPayloadArchive(
+            ZipArchive archive,
+            string gameRoot,
+            HashSet<string> selectedCompanionIds)
         {
             var expectedSizes = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
             string fullRoot = Path.GetFullPath(gameRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
@@ -355,6 +434,9 @@ namespace RegimentsTacticalOrders.Installer
                     continue;
 
                 string relativePath = entry.FullName.Replace('/', Path.DirectorySeparatorChar).TrimStart(Path.DirectorySeparatorChar);
+                if (selectedCompanionIds != null && IsUnselectedCompanionEntry(relativePath, selectedCompanionIds))
+                    continue;
+
                 string destPath = Path.GetFullPath(Path.Combine(fullRoot, relativePath));
 
                 if (!destPath.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
@@ -427,7 +509,7 @@ namespace RegimentsTacticalOrders.Installer
                     {
                         if (!string.IsNullOrWhiteSpace(dll)
                             && dll.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)
-                            && !Path.GetFileName(dll).Equals(ModDllFileName, StringComparison.OrdinalIgnoreCase))
+                            && !OwnedPluginDllNames.Contains(Path.GetFileName(dll)))
                         {
                             results.Add(dll);
                         }
@@ -453,6 +535,20 @@ namespace RegimentsTacticalOrders.Installer
             }
 
             return results;
+        }
+
+        private static bool IsUnselectedCompanionEntry(string relativePath, HashSet<string> selectedCompanionIds)
+        {
+            string fileName = Path.GetFileName(relativePath);
+            if (string.IsNullOrEmpty(fileName))
+                return false;
+
+            foreach (CompanionModDescriptor comp in CompanionMods)
+            {
+                if (fileName.Equals(comp.DllFileName, StringComparison.OrdinalIgnoreCase))
+                    return !selectedCompanionIds.Contains(comp.Id);
+            }
+            return false;
         }
 
         private static void CollectOtherDlls(string directory, List<string> target)

@@ -112,6 +112,7 @@ namespace RegimentsTacticalOrders.Installer.Tests
                 ("Test_InstallOrUpdate_VerifiesExtractedFileByteSizesAndDetectsMismatch", Test_InstallOrUpdate_VerifiesExtractedFileByteSizesAndDetectsMismatch),
                 ("Test_BundledModVersion_ReadsFromAssemblyMetadataSingleSource", Test_BundledModVersion_ReadsFromAssemblyMetadataSingleSource),
                 ("Test_InstallerForm_LabelsDisableMnemonicsSoAmpersandsRenderCleanly", Test_InstallerForm_LabelsDisableMnemonicsSoAmpersandsRenderCleanly),
+                ("Test_MultiMod_SelectiveInstallToggleOffAndCleanVanillaUninstall", Test_MultiMod_SelectiveInstallToggleOffAndCleanVanillaUninstall),
             };
 
             int passed = 0;
@@ -674,6 +675,72 @@ namespace RegimentsTacticalOrders.Installer.Tests
                     }
                 }
             }
+        }
+
+        private static void Test_MultiMod_SelectiveInstallToggleOffAndCleanVanillaUninstall()
+        {
+            using (var tmp = new TempDirectory())
+            {
+                string gameRoot = CreateFakeRegimentsRoot(tmp.Path);
+                byte[] multiPayload = CreateMultiModTestPayloadZipBytes();
+                var svc = new ModInstallerService(
+                    payloadStreamFactory: () => new MemoryStream(multiPayload),
+                    isGameRunningCheck: _ => false);
+
+                // 1. Selective install: core + blackbox + xodoctrine only
+                OperationResult r1 = svc.InstallOrUpdate(gameRoot, new[] { "blackbox", "xodoctrine" });
+                Assert.True(r1.Success, r1.Message);
+
+                string pluginsDir = Path.Combine(gameRoot, "BepInEx", "plugins");
+                Assert.True(File.Exists(Path.Combine(pluginsDir, "RegimentsTacticalOrders.dll")));
+                Assert.True(File.Exists(Path.Combine(pluginsDir, "Regiments.BlackBoxTacView.dll")));
+                Assert.True(File.Exists(Path.Combine(pluginsDir, "Regiments.XODoctrineAI.dll")));
+                Assert.False(File.Exists(Path.Combine(pluginsDir, "Regiments.RedStormRadioNet.dll")));
+                Assert.False(File.Exists(Path.Combine(pluginsDir, "Regiments.OperationalTheater.dll")));
+
+                InstallState st1 = svc.InspectInstallState(gameRoot);
+                Assert.Equal(2, st1.InstalledCompanionIds.Count);
+                Assert.Equal(0, st1.OtherPluginFiles.Count, "Suite companion DLLs must not be misclassified as third-party plugins.");
+
+                // 2. Toggle-off update: drop xodoctrine, add radionet
+                OperationResult r2 = svc.InstallOrUpdate(gameRoot, new[] { "blackbox", "radionet" });
+                Assert.True(r2.Success, r2.Message);
+                Assert.True(File.Exists(Path.Combine(pluginsDir, "Regiments.BlackBoxTacView.dll")));
+                Assert.True(File.Exists(Path.Combine(pluginsDir, "Regiments.RedStormRadioNet.dll")));
+                Assert.False(File.Exists(Path.Combine(pluginsDir, "Regiments.XODoctrineAI.dll")));
+
+                // 3. Full suite uninstall removes all suite DLLs + BepInEx cleanly
+                OperationResult r3 = svc.Uninstall(gameRoot, removeModConfig: true, removeUnusedBepInEx: true);
+                Assert.True(r3.Success, r3.Message);
+                Assert.False(Directory.Exists(Path.Combine(gameRoot, "BepInEx")));
+                Assert.False(File.Exists(Path.Combine(gameRoot, "winhttp.dll")));
+            }
+        }
+
+        private static byte[] CreateMultiModTestPayloadZipBytes()
+        {
+            using (var ms = new MemoryStream())
+            {
+                using (var z = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
+                {
+                    AddZipEntry(z, "winhttp.dll", "FAKE-WINHTTP");
+                    AddZipEntry(z, "doorstop_config.ini", "[General]\nenabled=true\n");
+                    AddZipEntry(z, "BepInEx/core/BepInEx.dll", "FAKE-BEPINEX");
+                    AddZipEntry(z, "BepInEx/plugins/RegimentsTacticalOrders.dll", "FAKE-CORE");
+                    AddZipEntry(z, "BepInEx/plugins/Regiments.BlackBoxTacView.dll", "FAKE-BB");
+                    AddZipEntry(z, "BepInEx/plugins/Regiments.RedStormRadioNet.dll", "FAKE-RN");
+                    AddZipEntry(z, "BepInEx/plugins/Regiments.XODoctrineAI.dll", "FAKE-XO");
+                    AddZipEntry(z, "BepInEx/plugins/Regiments.OperationalTheater.dll", "FAKE-OT");
+                }
+                return ms.ToArray();
+            }
+        }
+
+        private static void AddZipEntry(ZipArchive z, string path, string content)
+        {
+            var e = z.CreateEntry(path);
+            using (var sw = new StreamWriter(e.Open(), Encoding.UTF8))
+                sw.Write(content);
         }
 
         private static IEnumerable<System.Windows.Forms.Control> EnumerateAllControls(System.Windows.Forms.Control parent)
