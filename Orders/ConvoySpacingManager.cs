@@ -555,15 +555,20 @@ namespace RegimentsTacticalOrders
         private void TickSession(ConvoySession session, float now)
         {
             // Prune dead, null, or retreating platoons
+            bool removedLeader = false;
             for (int i = session.members.Count - 1; i >= 0; i--)
             {
                 PlatoonCore m = session.members[i];
-                if ((object)m == null || !m.isNotNull || m.isRetreating)
+                if (m == null || !m.isNotNull || m.isRetreating)
                 {
-                    if ((object)m != null)
+                    if (i == 0)
+                        removedLeader = true;
+
+                    if (m != null)
                     {
                         _sessionByPlatoonId.Remove(m.cachedInstanceID);
                         _pendingManualClearFrameByPlatoonId.Remove(m.cachedInstanceID);
+                        session.lastAssignedWaypoints.Remove(m.cachedInstanceID);
                         ResetPlatoonSpeedAndTelemetry(m);
                     }
                     session.members.RemoveAt(i);
@@ -574,6 +579,23 @@ namespace RegimentsTacticalOrders
             {
                 DissolveSession(session, stopTrailers: false);
                 return;
+            }
+
+            if (removedLeader)
+            {
+                PlatoonCore promotedLeader = session.Leader;
+                if (promotedLeader != null && promotedLeader.isNotNull)
+                {
+                    if (promotedLeader.movement?.AISpeedMod != null)
+                    {
+                        promotedLeader.movement.AISpeedMod.value = 1f;
+                        promotedLeader.movement.AISpeedMod.active = true;
+                    }
+                    Vector3 axis = promotedLeader.cachedForwardXZ.sqrMagnitude > 0.01f
+                        ? promotedLeader.cachedForwardXZ.normalized
+                        : Vector3.forward;
+                    SeedInitialBreadcrumbs(session, axis);
+                }
             }
 
             // Every-frame Under-Actual-Fire scatter check (zero latency on contact!)

@@ -213,8 +213,10 @@ namespace Regiments.RedStormRadioNet
             _playSeq++;
             _isAsyncPackTxActive = false;
             _fallbackTxHoldUntilUnscaledSec = 0f;
+            _suppressNativeDuplicateUntilUnscaledSec = 0f;
             _scheduler.Reset();
             _pendingStereoPanByPlatoon.Clear();
+            _recentLog.Clear();
             _activeTicker.IsVisible = false;
             _isSettingsPanelOpen = false;
             StopAllPlaybackImmediate();
@@ -292,9 +294,9 @@ namespace Regiments.RedStormRadioNet
 
         private bool HasQueuedTier4Preemption()
         {
-            // Scheduler only pops within the 4.5s silence gap when the top item is Tier-4 Critical.
-            // If we are mid-transmission on a lower-priority clip, let TryPopNextReady run only after at least 0.35s so same-frame pops don't thrash.
-            return (Time.unscaledTime - _scheduler.LastPopUnscaledSec) >= 0.35f && _scheduler.QueuedCount > 0;
+            // Only preempt an active voice clip when a genuine Tier-4 Critical alert is queued and non-expired.
+            float now = Time.unscaledTime;
+            return (now - _scheduler.LastPopUnscaledSec) >= 0.35f && _scheduler.HasQueuedTier4Critical(now);
         }
 
         private bool IsTransmittingVoiceOrHold(float nowUnscaledSec)
@@ -528,7 +530,8 @@ namespace Regiments.RedStormRadioNet
                 if (seqToken != _playSeq || IsMuted)
                 {
                     Destroy(loadedClip);
-                    _isAsyncPackTxActive = false;
+                    if (seqToken == _playSeq)
+                        _isAsyncPackTxActive = false;
                     yield break;
                 }
 
@@ -537,7 +540,8 @@ namespace Regiments.RedStormRadioNet
                 if (slot == null)
                 {
                     Destroy(loadedClip);
-                    _isAsyncPackTxActive = false;
+                    if (seqToken == _playSeq)
+                        _isAsyncPackTxActive = false;
                     yield break;
                 }
 
@@ -552,7 +556,8 @@ namespace Regiments.RedStormRadioNet
                 {
                     if (seqToken != _playSeq || IsMuted)
                     {
-                        _isAsyncPackTxActive = false;
+                        if (seqToken == _playSeq)
+                            _isAsyncPackTxActive = false;
                         yield break;
                     }
 

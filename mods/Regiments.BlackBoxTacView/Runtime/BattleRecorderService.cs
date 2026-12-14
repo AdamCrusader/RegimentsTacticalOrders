@@ -382,11 +382,11 @@ namespace Regiments.BlackBoxTacView
                 for (int i = 0; i < airUnits.Count; i++)
                 {
                     AirUnitCore air = airUnits[i];
-                    if (air == null || !air.coreInit)
+                    if (air == null || !air.coreInit || !TryGetAirUnitSide(air, out eSides airSide))
                         continue;
 
                     int unitId = GetAirUnitTrackId(air);
-                    bool isFriendly = air.side == playerSide;
+                    bool isFriendly = airSide == playerSide;
                     if (!_trackBuffers.TryGetValue(unitId, out ActiveTrackBuffer buf))
                     {
                         buf = new ActiveTrackBuffer(unitId, ResolveAirUnitCallsign(air), isFriendly, eRbbUnitRole.FixedWing, isAirUnit: true);
@@ -637,7 +637,7 @@ namespace Regiments.BlackBoxTacView
 
             eSides playerSide = ResolvePlayerSide();
             int targetId = GetAirUnitTrackId(targetAir);
-            bool isTargetFriendly = targetAir.side == playerSide;
+            bool isTargetFriendly = TryGetAirUnitSide(targetAir, out eSides targetAirSide) && targetAirSide == playerSide;
             bool wasTargetSpotted = isTargetFriendly || IsAirUnitSpottedByPlayer(targetAir);
             Vector3 targetPos3 = targetAir.cachedPosition;
 
@@ -687,7 +687,7 @@ namespace Regiments.BlackBoxTacView
             AirUnitCore targetAir = airDmg.core;
             eSides playerSide = ResolvePlayerSide();
             int targetId = GetAirUnitTrackId(targetAir);
-            bool isTargetFriendly = targetAir.side == playerSide;
+            bool isTargetFriendly = TryGetAirUnitSide(targetAir, out eSides targetAirAreaSide) && targetAirAreaSide == playerSide;
             bool wasTargetSpotted = isTargetFriendly || IsAirUnitSpottedByPlayer(targetAir);
             Vector3 targetPos3 = targetAir.cachedPosition;
 
@@ -842,7 +842,7 @@ namespace Regiments.BlackBoxTacView
 
             eSides playerSide = ResolvePlayerSide();
             int targetId = GetAirUnitTrackId(air);
-            bool isTargetFriendly = air.side == playerSide;
+            bool isTargetFriendly = TryGetAirUnitSide(air, out eSides deadAirSide) && deadAirSide == playerSide;
             bool wasTargetSpotted = isTargetFriendly || IsAirUnitSpottedByPlayer(air);
             Vector3 pos3 = air.cachedPosition;
 
@@ -995,7 +995,9 @@ namespace Regiments.BlackBoxTacView
             if (airShooter != null)
             {
                 shooterId = GetAirUnitTrackId(airShooter);
-                isShooterFriendly = airShooter.side == playerSide;
+                isShooterFriendly = TryGetAirUnitSide(airShooter, out eSides shooterAirSide)
+                    ? shooterAirSide == playerSide
+                    : assignment.shooterSide == playerSide;
                 wasShooterSpotted = isShooterFriendly || IsAirUnitSpottedByPlayer(airShooter);
                 Vector3 ap = airShooter.cachedPosition;
                 hasOrigin = true;
@@ -1096,6 +1098,17 @@ namespace Regiments.BlackBoxTacView
         {
             int raw = plt.cachedInstanceID != 0 ? plt.cachedInstanceID : plt.GetInstanceID();
             return raw >= 0 ? (raw + 1) : (Math.Abs(raw) + 1);
+        }
+
+        private static bool TryGetAirUnitSide(AirUnitCore air, out eSides side)
+        {
+            if (air != null && air.taController != null && air.taController.caller != null)
+            {
+                side = air.side;
+                return true;
+            }
+            side = default;
+            return false;
         }
 
         private static int GetAirUnitTrackId(AirUnitCore air)

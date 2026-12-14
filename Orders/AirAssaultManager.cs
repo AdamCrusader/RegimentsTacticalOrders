@@ -1217,7 +1217,7 @@ namespace RegimentsTacticalOrders
             if (hasPreview)
             {
                 try { cam = CameraMarkerManager.GetCamera(eCameraMarkers.Main); } catch { }
-                if ((object)cam == null) cam = Camera.main;
+                if (cam == null) cam = Camera.main;
             }
 
             float scale = TacticalUiScaler.GetScale();
@@ -1235,7 +1235,7 @@ namespace RegimentsTacticalOrders
                     GUI.Label(tr, _toastText, _pillStyle);
                 }
 
-                if (hasPreview && (object)cam != null
+                if (hasPreview && cam != null
                     && TacticalUiScaler.TryProjectWorldToScaledGui(cam, CursorData.active.terrainPosition + Vector3.up * 8f, scale, out Vector2 gp))
                 {
                     AirAssaultPlanResult plan = ua.ActivePreviewPlan;

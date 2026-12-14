@@ -475,6 +475,20 @@ namespace Regiments.RedStormRadioNet
             return true;
         }
 
+        public bool HasQueuedTier4Critical(float nowUnscaledSec)
+        {
+            if (float.IsNaN(nowUnscaledSec) || float.IsInfinity(nowUnscaledSec))
+                return false;
+
+            PurgeExpired(nowUnscaledSec);
+            for (int i = 0; i < _queue.Count; i++)
+            {
+                if (_queue[i].Priority == eRadioPriorityTier.Tier4Critical)
+                    return true;
+            }
+            return false;
+        }
+
         public static string ResolveCanonicalEventCode(eRadioEventCategory category, string explicitEventCode)
         {
             if (!string.IsNullOrWhiteSpace(explicitEventCode))

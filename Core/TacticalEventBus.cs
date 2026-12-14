@@ -129,6 +129,12 @@ namespace RegimentsTacticalOrders
             }
 
             Rect r = desired;
+            float scale = GetScale();
+            float vw = Screen.width / scale;
+            float vh = Screen.height / scale;
+            r.x = Mathf.Clamp(r.x, 8f, Mathf.Max(8f, vw - r.width - 8f));
+            r.y = Mathf.Clamp(r.y, 44f, Mathf.Max(44f, vh - r.height - 8f));
+
             float step = (r.height + 3f) * (nudgeDownward ? 1f : -1f);
             for (int attempt = 0; attempt < 6; attempt++)
             {
