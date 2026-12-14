@@ -403,7 +403,7 @@ namespace RegimentsTacticalOrders
         {
             UnhookUnloadDone();
 
-            if ((object)unloadedInfantry == null || !unloadedInfantry.isNotNull || unloadedInfantry.isRetreating || unloadedInfantry.ai == null)
+            if (unloadedInfantry == null || !unloadedInfantry.isNotNull || unloadedInfantry.isRetreating || unloadedInfantry.ai == null)
                 return;
 
             Vector3 assaultGoal = MapHeightQueries.GetAlignedPosition(_objectiveWorld, onlyPositive: true);
@@ -875,25 +875,25 @@ namespace RegimentsTacticalOrders
 
         private void OnPlatoonRemoved(PlatoonCore plt, PlatoonDeathEventData pded)
         {
-            if ((object)plt != null)
+            if (plt != null)
                 PendingEgressByHeloId.Remove(plt.cachedInstanceID);
         }
 
         internal static void RegisterPendingEgressRoute(PlatoonCore helo, List<Vector3> egressWaypoints)
         {
-            if ((object)helo != null && egressWaypoints != null && egressWaypoints.Count > 0)
+            if (helo != null && egressWaypoints != null && egressWaypoints.Count > 0)
                 PendingEgressByHeloId[helo.cachedInstanceID] = egressWaypoints;
         }
 
         internal static void ClearPendingEgressRoute(PlatoonCore helo)
         {
-            if ((object)helo != null)
+            if (helo != null)
                 PendingEgressByHeloId.Remove(helo.cachedInstanceID);
         }
 
         internal static bool TryConsumePendingEgressRoute(PlatoonCore helo, out List<Vector3> egressWaypoints)
         {
-            if ((object)helo != null && PendingEgressByHeloId.TryGetValue(helo.cachedInstanceID, out egressWaypoints))
+            if (helo != null && PendingEgressByHeloId.TryGetValue(helo.cachedInstanceID, out egressWaypoints))
             {
                 PendingEgressByHeloId.Remove(helo.cachedInstanceID);
                 return egressWaypoints != null && egressWaypoints.Count > 0;
@@ -953,7 +953,7 @@ namespace RegimentsTacticalOrders
             for (int i = 0; i < sel.Count; i++)
             {
                 PlatoonCore p = sel[i];
-                if ((object)p != null && p.isNotNull && p.parameters != null && (p.parameters.isHelicopter || p.parameters.isCarrier))
+                if (p != null && p.isNotNull && p.parameters != null && (p.parameters.isHelicopter || p.parameters.isCarrier))
                 {
                     anyHeloOrCarrier = true;
                     break;
@@ -976,14 +976,14 @@ namespace RegimentsTacticalOrders
 
         public static bool IsLoadedHeloCarrier(PlatoonCore plt)
         {
-            if ((object)plt == null || !plt.isNotNull || plt.isRetreating || plt.isSlave || plt.parameters == null)
+            if (plt == null || !plt.isNotNull || plt.isRetreating || plt.isSlave || plt.parameters == null)
                 return false;
             if (!plt.parameters.isHelicopter || !plt.parameters.isCarrier)
                 return false;
 
             var carry = plt.GetComponent<PlatoonCarryModule>();
-            return (object)carry != null
-                && (object)carry.carryPlt != null
+            return carry != null
+                && carry.carryPlt != null
                 && carry.state == PlatoonCarryModule.eState.Loaded;
         }
 
@@ -1321,7 +1321,7 @@ namespace RegimentsTacticalOrders
 
         private static void Postfix(HeloRetreatCommand __instance, ref Vector3 __result)
         {
-            if ((object)__instance == null || (object)__instance.platoon == null || RetreatRouteField == null)
+            if (__instance == null || __instance.platoon == null || RetreatRouteField == null)
                 return;
 
             if (!AirAssaultManager.TryConsumePendingEgressRoute(__instance.platoon, out List<Vector3> maskedEgress))

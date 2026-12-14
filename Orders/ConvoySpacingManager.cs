@@ -141,7 +141,7 @@ namespace RegimentsTacticalOrders
 
         private void OnPlatoonRemoved(PlatoonCore plt, PlatoonDeathEventData pded)
         {
-            if ((object)plt == null)
+            if (plt == null)
                 return;
 
             int id = plt.cachedInstanceID;
@@ -165,11 +165,11 @@ namespace RegimentsTacticalOrders
 
         public static bool IsEligibleConvoyPlatoon(PlatoonCore p)
         {
-            if ((object)p == null || !p.isNotNull || !p.isPlayerPlatoon || p.isRetreating || p.isSlave)
+            if (p == null || !p.isNotNull || !p.isPlayerPlatoon || p.isRetreating || p.isSlave)
                 return false;
 
             var prm = p.parameters;
-            if ((object)prm == null || prm.isStatic || prm.isHelicopter)
+            if (prm == null || prm.isStatic || prm.isHelicopter)
                 return false;
 
             return true;
@@ -258,7 +258,7 @@ namespace RegimentsTacticalOrders
                 if (_sessionByPlatoonId.TryGetValue(pltId, out ConvoySession session))
                 {
                     PlatoonCore member = FindMemberById(session, pltId);
-                    if ((object)member != null)
+                    if (member != null)
                     {
                         Plugin.DebugLog($"[Convoy] Manual Stop/Clear on '{member.callsign}' -> detaching from convoy #{session.sessionId}.");
                         DetachPlatoonFromSession(session, member, stopTrailerMovement: false);
@@ -375,7 +375,7 @@ namespace RegimentsTacticalOrders
 
             // Ensure the leader runs at full 1.0x speed while trailers begin 300m interval pacing immediately
             PlatoonCore leader = session.Leader;
-            if ((object)leader != null && leader.movement?.AISpeedMod != null)
+            if (leader != null && leader.movement?.AISpeedMod != null)
             {
                 leader.movement.AISpeedMod.value = 1f;
                 leader.movement.AISpeedMod.active = true;
@@ -432,7 +432,7 @@ namespace RegimentsTacticalOrders
         {
             session.breadcrumbs.Clear();
             PlatoonCore leader = session.Leader;
-            if ((object)leader == null)
+            if (leader == null)
                 return;
 
             var leaderPos = new Float2(leader.cachedPosition.x, leader.cachedPosition.z);
@@ -464,7 +464,7 @@ namespace RegimentsTacticalOrders
 
         private void OnPlayerCommandsCleared(PlatoonCore plt)
         {
-            if (_suppressInternalCommandCallbacks || (object)plt == null)
+            if (_suppressInternalCommandCallbacks || plt == null)
                 return;
 
             int id = plt.cachedInstanceID;
@@ -476,7 +476,7 @@ namespace RegimentsTacticalOrders
 
         private void OnPlayerCommandReceived(PlatoonCore plt, Command cmd)
         {
-            if (_suppressInternalCommandCallbacks || (object)plt == null || cmd == null)
+            if (_suppressInternalCommandCallbacks || plt == null || cmd == null)
                 return;
 
             int id = plt.cachedInstanceID;
@@ -537,7 +537,7 @@ namespace RegimentsTacticalOrders
 
         private static bool IsPlatoonCurrentlySelected(PlatoonCore plt)
         {
-            if ((object)plt == null)
+            if (plt == null)
                 return false;
 
             var sel = GameQueries.activePlayer?.selection?.list;
@@ -627,13 +627,13 @@ namespace RegimentsTacticalOrders
                 return;
 
             PlatoonCore leader = session.Leader;
-            if ((object)leader != null && leader.movement?.AISpeedMod != null)
+            if (leader != null && leader.movement?.AISpeedMod != null)
             {
                 leader.movement.AISpeedMod.value = 1f;
                 leader.movement.AISpeedMod.active = true;
             }
 
-            bool leaderMoving = (object)leader != null
+            bool leaderMoving = leader != null
                              && leader.movement != null
                              && (!leader.movement.IsDestinationReached()
                                  || (leader.ai?.commandStream?.activeCommand != null));
@@ -647,7 +647,7 @@ namespace RegimentsTacticalOrders
             for (int k = 0; k < followerCount; k++)
             {
                 PlatoonCore follower = session.members[k + 1];
-                if ((object)follower == null || !follower.isNotNull || follower.movement == null || follower.ai == null)
+                if (follower == null || !follower.isNotNull || follower.movement == null || follower.ai == null)
                     continue;
 
                 var followerPos = new Float2(follower.cachedPosition.x, follower.cachedPosition.z);
@@ -792,7 +792,7 @@ namespace RegimentsTacticalOrders
 
         internal void NotifyPlatoonActualDamage(PlatoonCore victim, Float2 incomingThreatDir, bool hasThreatDir)
         {
-            if ((object)victim == null || !victim.isNotNull || !victim.isPlayerPlatoon || victim.isRetreating)
+            if (victim == null || !victim.isNotNull || !victim.isPlayerPlatoon || victim.isRetreating)
                 return;
 
             float now = Time.time;
@@ -806,7 +806,7 @@ namespace RegimentsTacticalOrders
             _recentDamageByPlatoonId[victim.cachedInstanceID] = rec;
 
             PlatoonCore effectiveMember = victim;
-            if (victim.isSlave && (object)victim.coyLeader != null && victim.coyLeader.isNotNull)
+            if (victim.isSlave && victim.coyLeader != null && victim.coyLeader.isNotNull)
             {
                 effectiveMember = victim.coyLeader;
                 _recentDamageByPlatoonId[effectiveMember.cachedInstanceID] = rec;
@@ -834,13 +834,13 @@ namespace RegimentsTacticalOrders
             for (int i = 0; i < session.members.Count; i++)
             {
                 PlatoonCore m = session.members[i];
-                if ((object)m == null || !m.isNotNull || m.isRetreating)
+                if (m == null || !m.isNotNull || m.isRetreating)
                     continue;
 
                 if (IsPlatoonOrCompanySlaveUnderFire(m))
                 {
                     anyUnderFire = true;
-                    if ((object)triggeredMember == null)
+                    if (triggeredMember == null)
                         triggeredMember = m;
                 }
 
@@ -871,7 +871,7 @@ namespace RegimentsTacticalOrders
 
         private static bool IsPlatoonOrCompanySlaveUnderFire(PlatoonCore p)
         {
-            if ((object)p == null || !p.isNotNull)
+            if (p == null || !p.isNotNull)
                 return false;
 
             if (p.status != null && (p.status.underFireStatus.isActive || p.status.underIndirectFireStatus.isActive))
@@ -883,7 +883,7 @@ namespace RegimentsTacticalOrders
                 for (int s = 0; s < slaves.Count; s++)
                 {
                     PlatoonCore sl = slaves[s];
-                    if ((object)sl != null && sl.isNotNull && sl.status != null
+                    if (sl != null && sl.isNotNull && sl.status != null
                         && (sl.status.underFireStatus.isActive || sl.status.underIndirectFireStatus.isActive))
                     {
                         return true;
@@ -932,7 +932,7 @@ namespace RegimentsTacticalOrders
                 for (int i = 0; i < scatterMembers.Count; i++)
                 {
                     PlatoonCore plt = scatterMembers[i];
-                    if ((object)plt == null || !plt.isNotNull || plt.isRetreating || plt.ai == null)
+                    if (plt == null || !plt.isNotNull || plt.isRetreating || plt.ai == null)
                         continue;
 
                     Vector3 scatterDest = ResolveValidatedScatterWorldSlot(
@@ -960,7 +960,7 @@ namespace RegimentsTacticalOrders
                 _suppressInternalCommandCallbacks = false;
             }
 
-            PlatoonCore anchor = (object)contactMember != null ? contactMember : scatterMembers[0];
+            PlatoonCore anchor = contactMember != null ? contactMember : scatterMembers[0];
             VoiceReportsManager.active?.AddVoiceReport(eVoiceReportTypes.UnderAttack, anchor.voiceNationality);
             ShowToast(
                 $"<color=#FF8478><b>⚡ CONVOY UNDER FIRE ({TacticalEventBus.FormatPlatoonShortName(anchor)}) — SCATTERING ±135M TO BATTLE LINE!</b></color>",
@@ -983,9 +983,9 @@ namespace RegimentsTacticalOrders
             if (hasRecordedHitDir && recordedHitDir.LengthSq > 1e-4f)
                 return recordedHitDir.Normalized();
 
-            Vector3 refPos = (object)contactMember != null ? contactMember.cachedPositionXZ : session.Leader.cachedPositionXZ;
+            Vector3 refPos = contactMember != null ? contactMember.cachedPositionXZ : session.Leader.cachedPositionXZ;
             var player = GameQueries.activePlayer;
-            if ((object)player != null)
+            if (player != null)
             {
                 var enemies = GameQueries.GetEnemyPlatoonsFor(player);
                 if (enemies != null)
@@ -996,7 +996,7 @@ namespace RegimentsTacticalOrders
                     {
                         PlatoonCore ep = enemies[i];
                         // Strict Fog-of-War Fairness: NEVER inspect !ep.IsSpotted() enemy positions
-                        if ((object)ep == null || !ep.isNotNull || ep.isRetreating || !ep.IsSpotted())
+                        if (ep == null || !ep.isNotNull || ep.isRetreating || !ep.IsSpotted())
                             continue;
 
                         float dist = Vector3.Distance(refPos, ep.cachedPositionXZ);
@@ -1012,7 +1012,7 @@ namespace RegimentsTacticalOrders
                         }
                     }
 
-                    if ((object)bestSpotted != null)
+                    if (bestSpotted != null)
                     {
                         Vector3 toEnemy = bestSpotted.cachedPositionXZ - refPos;
                         var dir2D = new Float2(toEnemy.x, toEnemy.z).Normalized();
@@ -1115,7 +1115,7 @@ namespace RegimentsTacticalOrders
             for (int i = 0; i < session.members.Count; i++)
             {
                 PlatoonCore m = session.members[i];
-                if ((object)m != null && m.cachedInstanceID == platoonId)
+                if (m != null && m.cachedInstanceID == platoonId)
                     return m;
             }
             return null;
@@ -1123,7 +1123,7 @@ namespace RegimentsTacticalOrders
 
         private void DetachPlatoonFromSession(ConvoySession session, PlatoonCore plt, bool stopTrailerMovement)
         {
-            if (session == null || (object)plt == null)
+            if (session == null || plt == null)
                 return;
 
             int id = plt.cachedInstanceID;
@@ -1150,7 +1150,7 @@ namespace RegimentsTacticalOrders
             {
                 // Promote next platoon to Convoy Leader and re-seed breadcrumb head at new leader position
                 PlatoonCore newLeader = session.Leader;
-                if ((object)newLeader != null && newLeader.isNotNull)
+                if (newLeader != null && newLeader.isNotNull)
                 {
                     if (newLeader.movement?.AISpeedMod != null)
                     {
@@ -1183,7 +1183,7 @@ namespace RegimentsTacticalOrders
             for (int i = 0; i < session.members.Count; i++)
             {
                 PlatoonCore m = session.members[i];
-                if ((object)m == null)
+                if (m == null)
                     continue;
 
                 int id = m.cachedInstanceID;
@@ -1204,7 +1204,7 @@ namespace RegimentsTacticalOrders
 
         private void ResetPlatoonSpeedAndTelemetry(PlatoonCore plt)
         {
-            if ((object)plt == null)
+            if (plt == null)
                 return;
 
             if (plt.isNotNull && plt.movement?.AISpeedMod != null)
@@ -1224,7 +1224,7 @@ namespace RegimentsTacticalOrders
             for (int i = 0; i < session.members.Count; i++)
             {
                 PlatoonCore m = session.members[i];
-                if ((object)m == null || !m.isNotNull)
+                if (m == null || !m.isNotNull)
                     continue;
 
                 int id = m.cachedInstanceID;
@@ -1245,7 +1245,7 @@ namespace RegimentsTacticalOrders
                 {
                     if (session.lastAssignedWaypoints.TryGetValue(id, out Float2 wp))
                         dest = MapHeightQueries.GetCoarseAlignedPosition(new Vector3(wp.X, 0f, wp.Z), onlyPositive: true);
-                    else if ((object)session.Leader != null)
+                    else if (session.Leader != null)
                         dest = session.Leader.cachedPosition;
                     proxy.StatusBadgeText = $"⛓ CONVOY 300M • #{i + 1}";
                 }
@@ -1261,7 +1261,7 @@ namespace RegimentsTacticalOrders
         {
             if (_telemetry.TryGetValue(id, out ConvoyTelemetryProxy proxy))
             {
-                if ((object)plt != null)
+                if (plt != null)
                     ActiveTacticalOrderRegistry.Unregister(plt, proxy);
                 _telemetry.Remove(id);
             }
@@ -1345,14 +1345,14 @@ namespace RegimentsTacticalOrders
             DirectHitData hitData,
             DamageData __result)
         {
-            if ((object)__instance == null)
+            if (__instance == null)
                 return;
 
             if (__result.damage <= 0.01f && hitData.damage <= 0.01f)
                 return;
 
             PlatoonCore victim = __instance.platoon;
-            if ((object)victim == null || !victim.isPlayerPlatoon || !victim.isNotNull || victim.isRetreating)
+            if (victim == null || !victim.isPlayerPlatoon || !victim.isNotNull || victim.isRetreating)
                 return;
 
             // Strict Fog-of-War Fairness:
@@ -1361,7 +1361,7 @@ namespace RegimentsTacticalOrders
             bool hasDir = false;
 
             if (assignment != null
-                && (object)assignment.shooter != null
+                && assignment.shooter != null
                 && assignment.shooter.isNotNull
                 && assignment.shooter.IsSpotted())
             {
@@ -1390,16 +1390,16 @@ namespace RegimentsTacticalOrders
             DamageData __result)
         {
             _ = impactPoint;
-            if ((object)__instance == null)
+            if (__instance == null)
                 return;
 
             PlatoonCore victim = __instance.platoon;
-            if ((object)victim == null || !victim.isPlayerPlatoon || !victim.isNotNull || victim.isRetreating)
+            if (victim == null || !victim.isPlayerPlatoon || !victim.isNotNull || victim.isRetreating)
                 return;
 
             bool hostileLethalSplash = areaDamage != null
                                     && (areaDamage.damage > 0.5f || areaDamage.suppression > 1f)
-                                    && ((object)areaDamage.caller == null || areaDamage.caller.side != victim.side);
+                                    && (areaDamage.caller == null || areaDamage.caller.side != victim.side);
             if (__result.damage <= 0.05f && !hostileLethalSplash)
                 return;
 
@@ -1408,7 +1408,7 @@ namespace RegimentsTacticalOrders
             bool hasDir = false;
 
             var shooter = areaDamage?.assignment?.shooter;
-            if ((object)shooter != null && shooter.isNotNull && shooter.IsSpotted())
+            if (shooter != null && shooter.isNotNull && shooter.IsSpotted())
             {
                 Vector3 toSpotted = shooter.cachedPosition - victim.cachedPosition;
                 incomingDir = new Float2(toSpotted.x, toSpotted.z).Normalized();

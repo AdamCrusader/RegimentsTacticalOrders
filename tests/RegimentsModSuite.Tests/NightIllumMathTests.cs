@@ -259,12 +259,21 @@ namespace RegimentsModSuite.Tests
         public static void NightIllumDirector_NeverBypassesUnityObjectLifetimeWithObjectCast()
         {
             string repoRoot = FindRepoRoot();
-            string path = System.IO.Path.Combine(repoRoot, "Recon", "NightIllumDirector.cs");
-            AssertEx.True(System.IO.File.Exists(path), $"Expected NightIllumDirector.cs at {path}");
-            string src = System.IO.File.ReadAllText(path);
-            AssertEx.False(
-                src.Contains("(object)"),
-                "Recon/NightIllumDirector.cs must never cast UnityEngine.Object to (object) for null/equality checks (bypasses m_CachedPtr destruction check).");
+            string[] v3RuntimeFiles =
+            {
+                System.IO.Path.Combine(repoRoot, "Recon", "NightIllumDirector.cs"),
+                System.IO.Path.Combine(repoRoot, "Orders", "AirAssaultManager.cs"),
+                System.IO.Path.Combine(repoRoot, "Orders", "ConvoySpacingManager.cs"),
+                System.IO.Path.Combine(repoRoot, "Orders", "AaAmbushController.cs"),
+            };
+            foreach (string path in v3RuntimeFiles)
+            {
+                AssertEx.True(System.IO.File.Exists(path), $"Expected v3 runtime file at {path}");
+                string src = System.IO.File.ReadAllText(path);
+                AssertEx.False(
+                    src.Contains("(object)"),
+                    $"{System.IO.Path.GetFileName(path)} must never cast UnityEngine.Object to (object) for null/equality checks (bypasses m_CachedPtr destruction check).");
+            }
         }
 
         private static string FindRepoRoot()

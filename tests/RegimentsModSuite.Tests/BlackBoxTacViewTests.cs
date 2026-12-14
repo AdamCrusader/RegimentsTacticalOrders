@@ -444,7 +444,7 @@ namespace RegimentsModSuite.Tests
                         float focusDist = Float2.Distance(cut.FocusPosition, spikeLocations[s]);
                         AssertEx.True(
                             focusDist < 80f,
-                            $"Spike {s} focus position {cut.FocusPosition} must track world-space combat coordinates {spikeLocations[s]} (dist={focusDist:0.1f}m).");
+                            $"Spike {s} focus position {cut.FocusPosition} must track world-space combat coordinates {spikeLocations[s]} (dist={focusDist:F1}m).");
                     }
                 }
                 AssertEx.Equal(1, coveringCuts, $"Major combat spike at t={spikeTimes[s]}s must be covered by exactly 1 cut.");

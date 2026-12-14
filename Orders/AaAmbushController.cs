@@ -123,7 +123,7 @@ namespace RegimentsTacticalOrders
 
         private void OnPlatoonRemoved(PlatoonCore plt, PlatoonDeathEventData pded)
         {
-            if ((object)plt == null)
+            if (plt == null)
                 return;
 
             int id = plt.cachedInstanceID;
@@ -152,7 +152,7 @@ namespace RegimentsTacticalOrders
         /// </summary>
         public static bool IsDedicatedAaPlatoon(PlatoonCore plt)
         {
-            if ((object)plt == null || !plt.isNotNull || plt.isRetreating || (object)plt.parameters == null)
+            if (plt == null || !plt.isNotNull || plt.isRetreating || plt.parameters == null)
                 return false;
 
             PlatoonParameters prm = plt.parameters;
@@ -163,9 +163,9 @@ namespace RegimentsTacticalOrders
 
             bool isAaRole = prm.isAA
                 || (prm.displayType == eDisplayType.Radar
-                    && (object)plt.coyLeader != null
+                    && plt.coyLeader != null
                     && plt.coyLeader.isNotNull
-                    && (object)plt.coyLeader.parameters != null
+                    && plt.coyLeader.parameters != null
                     && plt.coyLeader.parameters.isAA);
 
             if (!isAaRole || isPureArty || isSupply || isHelo || isHq)
@@ -203,7 +203,7 @@ namespace RegimentsTacticalOrders
             for (int i = 0; i < sel.Count; i++)
             {
                 PlatoonCore p = sel[i];
-                if ((object)p == null || !p.isNotNull || p.isRetreating)
+                if (p == null || !p.isNotNull || p.isRetreating)
                     continue;
 
                 totalValid++;
@@ -226,7 +226,7 @@ namespace RegimentsTacticalOrders
             for (int i = 0; i < sel.Count; i++)
             {
                 PlatoonCore p = sel[i];
-                if ((object)p != null && p.isNotNull && IsDedicatedAaPlatoon(p) && _instance.IsEnabledForPlatoonOrCompany(p))
+                if (p != null && p.isNotNull && IsDedicatedAaPlatoon(p) && _instance.IsEnabledForPlatoonOrCompany(p))
                     return true;
             }
             return false;
@@ -252,10 +252,10 @@ namespace RegimentsTacticalOrders
             for (int i = 0; i < sel.Count; i++)
             {
                 PlatoonCore p = sel[i];
-                if ((object)p == null || !p.isNotNull || p.isRetreating || !IsDedicatedAaPlatoon(p))
+                if (p == null || !p.isNotNull || p.isRetreating || !IsDedicatedAaPlatoon(p))
                     continue;
 
-                if ((object)voicePlatoon == null)
+                if (voicePlatoon == null)
                     voicePlatoon = p;
 
                 if (mgr.SetAmbushStateForBatteryGroup(p, targetState, restoreOpenFireOnDisable: true))
@@ -271,7 +271,7 @@ namespace RegimentsTacticalOrders
                 TacticalOrderWorldHUD.EnsureInstance();
                 mgr._nextEvalTime = 0f;
                 mgr.EvaluateAllActiveUnits();
-                if ((object)voicePlatoon != null)
+                if (voicePlatoon != null)
                     VoiceReportsManager.active?.AddVoiceReport(eVoiceReportTypes.Affirmative, voicePlatoon.voiceNationality);
 
                 mgr.ShowToast(
@@ -292,7 +292,7 @@ namespace RegimentsTacticalOrders
 
         internal void NotifyManualFireModeOrder(PlatoonCore plt)
         {
-            if (_isInternalFireModeSwitch || (object)plt == null || !plt.isNotNull || !plt.isPlayerPlatoon)
+            if (_isInternalFireModeSwitch || plt == null || !plt.isNotNull || !plt.isPlayerPlatoon)
                 return;
 
             if (!IsEnabledForPlatoonOrCompany(plt))
@@ -311,7 +311,7 @@ namespace RegimentsTacticalOrders
 
         public bool IsEnabledForPlatoon(PlatoonCore plt)
         {
-            if ((object)plt == null || !plt.isNotNull)
+            if (plt == null || !plt.isNotNull)
                 return false;
             return _states.TryGetValue(plt.cachedInstanceID, out AmbushUnitState st) && st.enabled;
         }
@@ -321,7 +321,7 @@ namespace RegimentsTacticalOrders
             if (IsEnabledForPlatoon(plt))
                 return true;
 
-            if ((object)plt.coyLeader != null && IsEnabledForPlatoon(plt.coyLeader))
+            if (plt.coyLeader != null && IsEnabledForPlatoon(plt.coyLeader))
                 return true;
 
             var slaves = plt.leaderModule?.slavePlts;
@@ -340,7 +340,7 @@ namespace RegimentsTacticalOrders
         private bool SetAmbushStateForBatteryGroup(PlatoonCore root, bool enable, bool restoreOpenFireOnDisable)
         {
             bool anyTouched = false;
-            PlatoonCore leader = (root.isSlave && (object)root.coyLeader != null && root.coyLeader.isNotNull && IsDedicatedAaPlatoon(root.coyLeader))
+            PlatoonCore leader = (root.isSlave && root.coyLeader != null && root.coyLeader.isNotNull && IsDedicatedAaPlatoon(root.coyLeader))
                 ? root.coyLeader
                 : root;
 
@@ -353,7 +353,7 @@ namespace RegimentsTacticalOrders
                 for (int i = 0; i < slaves.Count; i++)
                 {
                     PlatoonCore slave = slaves[i];
-                    if ((object)slave != null && slave.isNotNull && !slave.isRetreating)
+                    if (slave != null && slave.isNotNull && !slave.isRetreating)
                     {
                         if (ApplyStateToSinglePlatoon(slave, enable, restoreOpenFireOnDisable))
                             anyTouched = true;
@@ -366,7 +366,7 @@ namespace RegimentsTacticalOrders
 
         private bool ApplyStateToSinglePlatoon(PlatoonCore plt, bool enable, bool restoreOpenFireOnDisable)
         {
-            if ((object)plt == null || !plt.isNotNull || !_toggleVisitedIds.Add(plt.cachedInstanceID))
+            if (plt == null || !plt.isNotNull || !_toggleVisitedIds.Add(plt.cachedInstanceID))
                 return false;
 
             int id = plt.cachedInstanceID;
@@ -400,7 +400,7 @@ namespace RegimentsTacticalOrders
                 _activeIds.Remove(id);
                 ClearTelemetry(plt, id);
 
-                if (restoreOpenFireOnDisable && (object)plt.fireMode != null && plt.fireMode.currentMode == eFireMode.HoldFire)
+                if (restoreOpenFireOnDisable && plt.fireMode != null && plt.fireMode.currentMode == eFireMode.HoldFire)
                 {
                     SetPlatoonFireModeInternal(plt, eFireMode.FireAtWill);
                 }
@@ -472,11 +472,11 @@ namespace RegimentsTacticalOrders
                 for (int i = 0; i < airList.Count && jetCount < MaxScratchContacts; i++)
                 {
                     AirUnitCore air = airList[i];
-                    if ((object)air == null || !air.coreInit)
+                    if (air == null || !air.coreInit)
                         continue;
-                    if ((object)air.damage != null && air.damage.isDead)
+                    if (air.damage != null && air.damage.isDead)
                         continue;
-                    if ((object)air.taController == null || (object)air.taController.caller == null)
+                    if (air.taController == null || air.taController.caller == null)
                         continue;
                     if (air.side == playerSide)
                         continue;
@@ -498,7 +498,7 @@ namespace RegimentsTacticalOrders
                 for (int i = 0; i < enemies.Count; i++)
                 {
                     PlatoonCore enemy = enemies[i];
-                    if ((object)enemy == null || !enemy.isNotNull || enemy.isRetreating || (object)enemy.parameters == null)
+                    if (enemy == null || !enemy.isNotNull || enemy.isRetreating || enemy.parameters == null)
                         continue;
 
                     // Strict Fog-of-War Fairness: never unmask or react to unspotted enemies
@@ -529,11 +529,11 @@ namespace RegimentsTacticalOrders
                 }
 
                 PlatoonCore plt = st.platoon;
-                if ((object)plt == null || !plt.isNotNull || plt.isRetreating)
+                if (plt == null || !plt.isNotNull || plt.isRetreating)
                 {
                     _activeIds.RemoveAt(i);
                     _states.Remove(id);
-                    if ((object)plt != null)
+                    if (plt != null)
                         ClearTelemetry(plt, id);
                     continue;
                 }
@@ -591,7 +591,7 @@ namespace RegimentsTacticalOrders
                 st.currentlyOpenFire = shouldOpen;
 
                 eFireMode desiredMode = shouldOpen ? eFireMode.FireAtWill : eFireMode.HoldFire;
-                if ((object)plt.fireMode != null && plt.fireMode.currentMode != desiredMode)
+                if (plt.fireMode != null && plt.fireMode.currentMode != desiredMode)
                 {
                     SetPlatoonFireModeInternal(plt, desiredMode);
                 }
@@ -644,7 +644,7 @@ namespace RegimentsTacticalOrders
                 for (int i = 0; i < slaves.Count; i++)
                 {
                     PlatoonCore slave = slaves[i];
-                    if ((object)slave != null && slave.isNotNull && !slave.isRetreating)
+                    if (slave != null && slave.isNotNull && !slave.isRetreating)
                     {
                         AccumulatePlatoonAaLinks(
                             slave,
@@ -673,20 +673,20 @@ namespace RegimentsTacticalOrders
             for (int i = 0; i < links.Count; i++)
             {
                 ProjectileLink pl = links[i];
-                if (pl == null || (object)pl.projectile == null)
+                if (pl == null || pl.projectile == null)
                     continue;
 
                 if (requireAvailableAmmo && !pl.IsAmmoAvailable())
                     continue;
 
-                ProjectileValues vals = (object)pl.projectile.values != null
+                ProjectileValues vals = pl.projectile.values != null
                     ? pl.projectile.values
                     : pl.projectile.GetComponent<ProjectileValues>();
-                ProjectileWarheads wh = (object)pl.projectile.warheads != null
+                ProjectileWarheads wh = pl.projectile.warheads != null
                     ? pl.projectile.warheads
                     : pl.projectile.GetComponent<ProjectileWarheads>();
 
-                if ((object)vals == null || (object)wh == null || vals.isIndirect)
+                if (vals == null || wh == null || vals.isIndirect)
                     continue;
 
                 float range = vals.modMaxRange;
@@ -710,7 +710,7 @@ namespace RegimentsTacticalOrders
 
         private static void SetPlatoonFireModeInternal(PlatoonCore plt, eFireMode targetMode)
         {
-            if ((object)plt == null || !plt.isNotNull || (object)plt.fireMode == null)
+            if (plt == null || !plt.isNotNull || plt.fireMode == null)
                 return;
 
             _isInternalFireModeSwitch = true;
@@ -760,7 +760,7 @@ namespace RegimentsTacticalOrders
         {
             if (_telemetry.TryGetValue(id, out AmbushTelemetryProxy proxy))
             {
-                if ((object)plt != null)
+                if (plt != null)
                     ActiveTacticalOrderRegistry.Unregister(plt, proxy);
                 _telemetry.Remove(id);
             }
@@ -851,7 +851,7 @@ namespace RegimentsTacticalOrders
     {
         private static void Postfix(PlatoonCore platoon)
         {
-            if (AaAmbushController.IsInternalFireModeSwitch || (object)platoon == null || !platoon.isPlayerPlatoon)
+            if (AaAmbushController.IsInternalFireModeSwitch || platoon == null || !platoon.isPlayerPlatoon)
                 return;
 
             AaAmbushController.EnsureInstance().NotifyManualFireModeOrder(platoon);

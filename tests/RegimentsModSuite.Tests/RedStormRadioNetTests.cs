@@ -646,5 +646,29 @@ namespace RegimentsModSuite.Tests
             AssertEx.False(catalogText.Contains("UnityEngine"),
                 "RadioAudioCatalogAndMath.cs must remain 100% pure System.* C# with zero UnityEngine references.");
         }
+
+        public static void HasQueuedTier4Critical_OnlyTrueForNonExpiredTier4()
+        {
+            var sched = new RadioTrafficScheduler();
+            // Routine Tier-3 flank hit must NOT report Tier-4 preemption
+            var flankHit = RadioEventInput.CreateArmorHit(
+                platoonId: 101,
+                platoonOrdinal: 1,
+                nationalityEnumId: 0,
+                unitShortName: "M1A1",
+                stress: eRadioStressTier.High,
+                cardinalDir: "North",
+                isFrontalHit: false,
+                didPenetrate: true,
+                isAtgm: false);
+            AssertEx.True(sched.TrySubmitEvent(flankHit, 10.0f));
+            AssertEx.False(sched.HasQueuedTier4Critical(10.5f), "Queued Tier-3 hit must not trigger Tier-4 preemption.");
+
+            // Tier-4 SIGINT warning must report true while fresh, then false once >5.0s TTL expires
+            var sigint = RadioEventInput.CreateSigintWarning(nationalityEnumId: 0, cardinalDir: string.Empty, waveId: 1);
+            AssertEx.True(sched.TrySubmitEvent(sigint, 11.0f));
+            AssertEx.True(sched.HasQueuedTier4Critical(12.0f), "Fresh Tier-4 SIGINT warning must report Tier-4 preemption.");
+            AssertEx.False(sched.HasQueuedTier4Critical(17.5f), "Expired Tier-4 SIGINT warning (>5s TTL) must be purged and return false.");
+        }
     }
 }
