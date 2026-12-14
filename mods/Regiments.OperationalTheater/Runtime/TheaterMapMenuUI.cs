@@ -5,6 +5,7 @@ using birdseye.Regiments.Menu.GUI;
 using birdseye.Regiments.Menu.GUI.CampaignMenu;
 using HarmonyLib;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace Regiments.OperationalTheater
 {
@@ -31,7 +32,9 @@ namespace Regiments.OperationalTheater
         private Texture2D _texButtonNormal;
         private Texture2D _texButtonHover;
         private Texture2D _texPixel;
+        private Texture2D _texCursor;
         private Texture2D _mapRoadsTex;
+        private GameObject _shieldCanvasGo;
         private int _cachedMapTexW;
         private int _cachedMapTexH;
         private int _cachedMapStateHash;
@@ -75,7 +78,13 @@ namespace Regiments.OperationalTheater
             DestroyTex(ref _texButtonNormal);
             DestroyTex(ref _texButtonHover);
             DestroyTex(ref _texPixel);
+            DestroyTex(ref _texCursor);
             DestroyTex(ref _mapRoadsTex);
+            if (_shieldCanvasGo != null)
+            {
+                Destroy(_shieldCanvasGo);
+                _shieldCanvasGo = null;
+            }
         }
 
         private static void DestroyTex(ref Texture2D tex)
@@ -142,6 +151,7 @@ namespace Regiments.OperationalTheater
             {
                 if (_isMapOpen)
                     _isMapOpen = false;
+                UpdateRaycastShield(false);
                 return;
             }
 
@@ -163,6 +173,43 @@ namespace Regiments.OperationalTheater
                 _isMapOpen = false;
                 _lastEscapeConsumedFrame = Time.frameCount;
             }
+
+            UpdateRaycastShield(_isMapOpen);
+        }
+
+        private void UpdateRaycastShield(bool active)
+        {
+            if (!active)
+            {
+                if (_shieldCanvasGo != null && _shieldCanvasGo.activeSelf)
+                    _shieldCanvasGo.SetActive(false);
+                return;
+            }
+
+            if (_shieldCanvasGo == null)
+            {
+                _shieldCanvasGo = new GameObject("Mod_TheaterMapRaycastShield");
+                DontDestroyOnLoad(_shieldCanvasGo);
+                var canvas = _shieldCanvasGo.AddComponent<Canvas>();
+                canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                canvas.sortingOrder = 30000;
+                _shieldCanvasGo.AddComponent<GraphicRaycaster>();
+
+                var imgGo = new GameObject("ShieldFill", typeof(RectTransform), typeof(Image));
+                imgGo.transform.SetParent(_shieldCanvasGo.transform, false);
+                var rt = imgGo.GetComponent<RectTransform>();
+                rt.anchorMin = Vector2.zero;
+                rt.anchorMax = Vector2.one;
+                rt.offsetMin = Vector2.zero;
+                rt.offsetMax = Vector2.zero;
+
+                var img = imgGo.GetComponent<Image>();
+                img.color = new Color(0f, 0f, 0f, 0.004f);
+                img.raycastTarget = true;
+            }
+
+            if (!_shieldCanvasGo.activeSelf)
+                _shieldCanvasGo.SetActive(true);
         }
 
         internal static bool ShouldConsumeMenuEscape()
@@ -257,6 +304,14 @@ namespace Regiments.OperationalTheater
 
                 DrawTheaterMap(mapRect, campaign);
                 DrawIntelAndDossierPane(rightRect, campaign, modifier);
+
+                // Draw crisp top-layer pointer cursor on top of IMGUI so Regiments' uGUI software cursor is never hidden behind the map
+                if (Event.current.type == EventType.Repaint && _texCursor != null)
+                {
+                    float mx = Input.mousePosition.x / uiScale;
+                    float my = (Screen.height - Input.mousePosition.y) / uiScale;
+                    GUI.DrawTexture(new Rect(mx - 1f, my - 1f, 22f, 22f), _texCursor);
+                }
             }
             finally
             {
@@ -309,10 +364,13 @@ namespace Regiments.OperationalTheater
                         ? ColWpRed
                         : ColContestedAmber;
 
-                if (isActive || isSelected)
+                Rect hitRect = new Rect(nodeRect.x - 6f, nodeRect.y - 6f, nodeRect.width + 12f, nodeRect.height + 12f);
+                bool isHovered = hitRect.Contains(Event.current.mousePosition);
+                if (isActive || isSelected || isHovered)
                 {
                     Rect ringRect = new Rect(nodeRect.x - 4f, nodeRect.y - 4f, nodeRect.width + 8f, nodeRect.height + 8f);
-                    DrawRectBorder(ringRect, isActive ? 2.5f : 1.5f, isActive ? Color.white : new Color(0.75f, 0.92f, 1f, 0.9f));
+                    Color ringCol = isActive ? Color.white : (isHovered ? new Color(1f, 0.90f, 0.45f, 1f) : new Color(0.75f, 0.92f, 1f, 0.9f));
+                    DrawRectBorder(ringRect, (isActive || isHovered) ? 2.5f : 1.5f, ringCol);
                 }
 
                 DrawColoredRect(nodeRect, fill);
@@ -327,7 +385,7 @@ namespace Regiments.OperationalTheater
                 string label = isActive ? $"* {s.Name}" : s.Name;
                 GUI.Label(new Rect(center.x - 66f, nodeRect.yMax + 2f, 132f, 26f), label, _styleSectorLabel);
 
-                if (GUI.Button(new Rect(nodeRect.x - 6f, nodeRect.y - 6f, nodeRect.width + 12f, nodeRect.height + 12f), GUIContent.none, GUIStyle.none))
+                if (GUI.Button(hitRect, GUIContent.none, GUIStyle.none))
                 {
                     _selectedSectorId = s.Id;
                 }
@@ -454,6 +512,7 @@ namespace Regiments.OperationalTheater
             _texButtonNormal = MakeTex(ColButtonNormal);
             _texButtonHover = MakeTex(ColButtonHover);
             _texPixel = MakeTex(Color.white);
+            _texCursor = MakeCursorTex();
 
             _styleHeader = new GUIStyle(GUI.skin.label)
             {
@@ -517,6 +576,54 @@ namespace Regiments.OperationalTheater
             var tex = new Texture2D(1, 1, TextureFormat.RGBA32, false);
             tex.SetPixel(0, 0, color);
             tex.Apply();
+            return tex;
+        }
+
+        private static Texture2D MakeCursorTex()
+        {
+            const int s = 24;
+            var tex = new Texture2D(s, s, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Bilinear;
+            var px = new Color32[s * s];
+            Color32 clear = new Color32(0, 0, 0, 0);
+            Color32 outline = new Color32(10, 14, 18, 255);
+            Color32 fill = new Color32(246, 248, 250, 255);
+
+            for (int i = 0; i < px.Length; i++)
+                px[i] = clear;
+
+            // Classic sharp tactical arrow pointer (top-left tip at 1,1)
+            for (int y = 0; y < s; y++)
+            {
+                for (int x = 0; x < s; x++)
+                {
+                    // Main arrowhead triangle: x >= 1, y >= 1, y <= 17, x <= y * 0.72 + 1
+                    bool inHead = x >= 2 && y >= 2 && y <= 16 && x <= Mathf.RoundToInt((y - 1) * 0.78f) + 1 && (y <= 12 || x <= 6);
+                    // Tail stem
+                    bool inStem = y >= 12 && y <= 20 && x >= Mathf.RoundToInt(4 + (y - 12) * 0.45f) && x <= Mathf.RoundToInt(7 + (y - 12) * 0.45f);
+                    if (inHead || inStem)
+                    {
+                        px[(s - 1 - y) * s + x] = fill;
+                    }
+                }
+            }
+
+            // 1px dark outline around filled pixels
+            var outPx = (Color32[])px.Clone();
+            for (int y = 1; y < s - 1; y++)
+            {
+                for (int x = 1; x < s - 1; x++)
+                {
+                    int idx = y * s + x;
+                    if (px[idx].a != 0)
+                        continue;
+                    if (px[idx - 1].a != 0 || px[idx + 1].a != 0 || px[idx - s].a != 0 || px[idx + s].a != 0)
+                        outPx[idx] = outline;
+                }
+            }
+
+            tex.SetPixels32(outPx);
+            tex.Apply(false, false);
             return tex;
         }
 
