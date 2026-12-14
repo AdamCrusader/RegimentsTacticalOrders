@@ -487,9 +487,9 @@ namespace Regiments.BlackBoxTacView
                 _activeNewsreelCutIndex++;
                 if (_activeNewsreelCutIndex >= _newsreelCuts.Count)
                 {
-                    // Loop back to Cut 1 or hold at end? Loop cleanly after full highlight pass if under 3s, else stop cleanly
-                    _activeNewsreelCutIndex = 0;
-                    _newsreelElapsedTotalSec = 0f;
+                    // Stop cleanly at end of the full <=90s highlight pass instead of looping endlessly
+                    StopNewsreelKeepTacView();
+                    return;
                 }
 
                 cut = _newsreelCuts[_activeNewsreelCutIndex];

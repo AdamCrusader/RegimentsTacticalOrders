@@ -132,6 +132,11 @@ namespace Regiments.OperationalTheater
         {
             try
             {
+                if (_runtimeHost != null)
+                {
+                    Destroy(_runtimeHost);
+                    _runtimeHost = null;
+                }
                 _harmony?.UnpatchSelf();
             }
             catch

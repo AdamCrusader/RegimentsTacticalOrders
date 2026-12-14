@@ -336,7 +336,12 @@ namespace Regiments.XODoctrineAI
                 state.ForwardDir = snap.ForwardDir;
 
             bool inCooldown = nowSec < state.SurvivalCooldownUntilSec;
-            if (inCooldown)
+            bool allowCapZoneEmergencyEscalation =
+                inCooldown &&
+                state.LastReaction == eSopReaction.PopSmokeInPlaceAndAlert &&
+                (snap.Health01 < CapZoneHoldMinHealth01 || snap.IsPanicked);
+
+            if (inCooldown && !allowCapZoneEmergencyEscalation)
             {
                 return new SopDecision(
                     reaction: eSopReaction.HoldPost,
