@@ -19,7 +19,7 @@ namespace Regiments.XODoctrineAI
         public const string PluginName = "Regiments Flank Screen & Doctrine AI";
         public const string PluginVersion = "1.0.0";
 
-        internal const int ExpectedHarmonyHookCount = 15;
+        internal const int ExpectedHarmonyHookCount = 17;
 
         public static XoPlugin Instance { get; private set; }
         public static ManualLogSource Log { get; private set; }

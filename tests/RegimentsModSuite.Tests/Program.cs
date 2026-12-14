@@ -216,6 +216,10 @@ namespace RegimentsModSuite.Tests
             AssertEx.Equal("F12", ModHotkeyRegistry.SteamReservedKeys[0]);
             AssertEx.Equal(11, ModHotkeyRegistry.ExistingV25Keys.Count);
             AssertEx.Equal(6, ModHotkeyRegistry.DesignersCutKeys.Count);
+            AssertEx.Equal("F6", ModHotkeyRegistry.XoDoctrineKey);
+            AssertEx.Equal("F7", ModHotkeyRegistry.BlackBoxTacViewKey);
+            AssertEx.Equal("F9", ModHotkeyRegistry.RedStormRadioNetKey);
+            AssertEx.Equal("Tab", ModHotkeyRegistry.OperationalTheaterMenuKey);
 
             var vanillaSet = new HashSet<string>(ModHotkeyRegistry.VanillaControlsSettingsKeys, StringComparer.Ordinal);
             foreach (string k in expectedVanilla)

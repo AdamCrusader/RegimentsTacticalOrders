@@ -15,9 +15,13 @@ namespace RegimentsTacticalOrders
         public const string AirAssaultKey = "N";
         public const string ConvoyDrillKey = "Semicolon";
         public const string BacklightSnapKey = "M";
-        public const string BlackBoxTacViewKey = "F6";
-        public const string RedStormRadioNetKey = "F7";
-        public const string XoDoctrineOrTheaterKey = "F9";
+        public const string XoDoctrineKey = "F6";
+        public const string BlackBoxTacViewKey = "F7";
+        public const string RedStormRadioNetKey = "F9";
+        /// <summary>
+        /// Menu-scoped War Paths (ProcOp) Operational Theater Map toggle. Never binds inside 3D tactical battles.
+        /// </summary>
+        public const string OperationalTheaterMenuKey = "Tab";
 
         /// <summary>
         /// All 25 vanilla Regiments ControlsSettings default key names.
@@ -46,16 +50,17 @@ namespace RegimentsTacticalOrders
         });
 
         /// <summary>
-        /// Designer's Cut v3.0 &amp; Winds-of-Change suite default hotkeys (N, ;, M, F6, F7, F9).
+        /// Designer's Cut v3.0 &amp; Winds-of-Change suite default in-battle hotkeys (N, ;, M, F6, F7, F9).
+        /// (Tab is strictly menu-scoped to War Paths ProcOp screens and is never consumed in tactical battles.)
         /// </summary>
         public static readonly IReadOnlyList<string> DesignersCutKeys = Array.AsReadOnly(new[]
         {
             AirAssaultKey,
             ConvoyDrillKey,
             BacklightSnapKey,
+            XoDoctrineKey,
             BlackBoxTacViewKey,
-            RedStormRadioNetKey,
-            XoDoctrineOrTheaterKey
+            RedStormRadioNetKey
         });
 
         private static readonly HashSet<string> ReservedAndExistingLookup = BuildReservedLookup();

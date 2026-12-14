@@ -80,6 +80,7 @@ namespace Regiments.XODoctrineAI
         private float _evalAccumulatorSec;
         private bool _wasInActiveScene;
         private bool _isDoctrinePanelOpen;
+        private static int _lastEscapeConsumedFrame = -1;
         private ToggleGUIUserAction.eGUIToggleModes _guiToggleMode = ToggleGUIUserAction.eGUIToggleModes.All;
         private FlankAlertFlash _activeAlert;
         private float _statusToastUntilUnscaledSec;
@@ -342,18 +343,29 @@ namespace Regiments.XODoctrineAI
 
         private void HandleHotkeys()
         {
+            if (GameController.active != null && GameController.active.isEndOfSession)
+            {
+                if (_isDoctrinePanelOpen)
+                    _isDoctrinePanelOpen = false;
+                return;
+            }
+
+            if (_isDoctrinePanelOpen && Input.GetKeyDown(KeyCode.Escape))
+            {
+                _isDoctrinePanelOpen = false;
+                _lastEscapeConsumedFrame = Time.frameCount;
+                return;
+            }
+
+            if (InputStateController.active != null && InputStateController.active.isInputDisabled)
+                return;
+
             KeyCode sopKey = XoPlugin.FlankScreenHotkey != null ? XoPlugin.FlankScreenHotkey.Value : KeyCode.F6;
             KeyCode docKey = XoPlugin.DoctrineSelectorHotkey != null ? XoPlugin.DoctrineSelectorHotkey.Value : KeyCode.F6;
 
             bool shiftHeld = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
             bool ctrlOrAlt = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)
                 || Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt);
-
-            if (_isDoctrinePanelOpen && Input.GetKeyDown(KeyCode.Escape))
-            {
-                _isDoctrinePanelOpen = false;
-                return;
-            }
 
             if (ctrlOrAlt)
                 return;
@@ -372,6 +384,21 @@ namespace Regiments.XODoctrineAI
             {
                 ToggleFlankScreenOnCurrentSelection();
             }
+        }
+
+        internal static bool ShouldConsumeBattleEscape()
+        {
+            if (_lastEscapeConsumedFrame == Time.frameCount)
+                return true;
+
+            if (Instance != null && Instance._isDoctrinePanelOpen)
+            {
+                Instance._isDoctrinePanelOpen = false;
+                _lastEscapeConsumedFrame = Time.frameCount;
+                return true;
+            }
+
+            return false;
         }
 
         private void ToggleFlankScreenOnCurrentSelection()
@@ -965,64 +992,77 @@ namespace Regiments.XODoctrineAI
 
             EnsureGuiStyles();
 
-            float rightMargin = 16f;
-            float cursorY = 74f;
+            float uiScale = Mathf.Clamp(Screen.height / 1080f, 0.5f, 2.5f);
+            float vw = Screen.width / uiScale;
+            Matrix4x4 prevMatrix = GUI.matrix;
+            GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(uiScale, uiScale, 1f));
 
-            // 1. Upper-right clickable [FLANK SCREEN: N PLTS] SOP status pill
-            if (showHud && _sopRoster.Count > 0)
+            try
             {
-                int n = _sopRoster.Count;
-                string pillLabel = n == 1
-                    ? "[FLANK SCREEN: 1 PLT]"
-                    : $"[FLANK SCREEN: {n} PLTS]";
+                float rightMargin = 16f;
+                // Positioned strictly below top-right Minimap + SPEED (TimeScalePanel) band in virtual 1080p coordinates
+                float cursorY = 430f;
 
-                Rect pillRect = new Rect(Screen.width - 236f - rightMargin, cursorY, 236f, 28f);
-                DrawPanelFrame(pillRect, new Color(0.04f, 0.11f, 0.13f, 0.90f), ScreenTealColor);
-
-                if (GUI.Button(pillRect, pillLabel, _pillBtnStyle))
+                // 1. Right-side clickable [FLANK SCREEN: N PLTS] SOP status pill
+                if (showHud && _sopRoster.Count > 0)
                 {
-                    SelectAndFocusScreenedPlatoons();
-                }
+                    int n = _sopRoster.Count;
+                    string pillLabel = n == 1
+                        ? "[FLANK SCREEN: 1 PLT]"
+                        : $"[FLANK SCREEN: {n} PLTS]";
 
-                cursorY += 34f;
-            }
+                    Rect pillRect = new Rect(vw - 236f - rightMargin, cursorY, 236f, 28f);
+                    DrawPanelFrame(pillRect, new Color(0.04f, 0.11f, 0.13f, 0.90f), ScreenTealColor);
 
-            // 2. Pulsing contact crisis alert flash when a screened flank takes ATGM / armor contact
-            if (showHud && _activeAlert.Active)
-            {
-                if (Time.unscaledTime >= _activeAlert.ExpiresAtUnscaledSec)
-                {
-                    _activeAlert.Active = false;
-                }
-                else
-                {
-                    float pulse = 0.65f + 0.35f * Mathf.Sin(Time.unscaledTime * 10f);
-                    Color border = new Color(1.00f, 0.46f * pulse + 0.18f, 0.14f, 0.96f);
-                    Rect alertRect = new Rect(Screen.width - 332f - rightMargin, cursorY, 332f, 30f);
-                    DrawPanelFrame(alertRect, new Color(0.20f, 0.06f, 0.03f, 0.93f), border);
-
-                    if (GUI.Button(alertRect, _activeAlert.Summary, _alertBtnStyle))
+                    if (GUI.Button(pillRect, pillLabel, _pillBtnStyle))
                     {
-                        FocusSingleScreenedPlatoon(_activeAlert.PlatoonId);
+                        SelectAndFocusScreenedPlatoons();
                     }
 
-                    cursorY += 36f;
+                    cursorY += 34f;
+                }
+
+                // 2. Pulsing contact crisis alert flash when a screened flank takes ATGM / armor contact
+                if (showHud && _activeAlert.Active)
+                {
+                    if (Time.unscaledTime >= _activeAlert.ExpiresAtUnscaledSec)
+                    {
+                        _activeAlert.Active = false;
+                    }
+                    else
+                    {
+                        float pulse = 0.65f + 0.35f * Mathf.Sin(Time.unscaledTime * 10f);
+                        Color border = new Color(1.00f, 0.46f * pulse + 0.18f, 0.14f, 0.96f);
+                        Rect alertRect = new Rect(vw - 332f - rightMargin, cursorY, 332f, 30f);
+                        DrawPanelFrame(alertRect, new Color(0.20f, 0.06f, 0.03f, 0.93f), border);
+
+                        if (GUI.Button(alertRect, _activeAlert.Summary, _alertBtnStyle))
+                        {
+                            FocusSingleScreenedPlatoon(_activeAlert.PlatoonId);
+                        }
+
+                        cursorY += 36f;
+                    }
+                }
+
+                // 3. Brief status feedback toast on F6 toggle
+                if (showHud && Time.unscaledTime < _statusToastUntilUnscaledSec && !string.IsNullOrEmpty(_statusToastMessage))
+                {
+                    Rect toastRect = new Rect(vw - 332f - rightMargin, cursorY, 332f, 24f);
+                    DrawPanelFrame(toastRect, new Color(0.05f, 0.09f, 0.11f, 0.86f), new Color(0.20f, 0.72f, 0.70f, 0.70f));
+                    GUI.Label(toastRect, _statusToastMessage, _toastStyle);
+                    cursorY += 30f;
+                }
+
+                // 4. Shift+F6 Cold War Enemy Doctrine Selector panel
+                if (_isDoctrinePanelOpen)
+                {
+                    DrawEnemyDoctrineSelectorPanel(vw - 324f - rightMargin, cursorY);
                 }
             }
-
-            // 3. Brief status feedback toast on F6 toggle
-            if (showHud && Time.unscaledTime < _statusToastUntilUnscaledSec && !string.IsNullOrEmpty(_statusToastMessage))
+            finally
             {
-                Rect toastRect = new Rect(Screen.width - 332f - rightMargin, cursorY, 332f, 24f);
-                DrawPanelFrame(toastRect, new Color(0.05f, 0.09f, 0.11f, 0.86f), new Color(0.20f, 0.72f, 0.70f, 0.70f));
-                GUI.Label(toastRect, _statusToastMessage, _toastStyle);
-                cursorY += 30f;
-            }
-
-            // 4. Shift+F6 Cold War Enemy Doctrine Selector panel
-            if (_isDoctrinePanelOpen)
-            {
-                DrawEnemyDoctrineSelectorPanel(Screen.width - 324f - rightMargin, cursorY);
+                GUI.matrix = prevMatrix;
             }
         }
 
@@ -1452,6 +1492,32 @@ namespace Regiments.XODoctrineAI
         {
             FlankScreenController.Instance?.ClearAllSessionState();
             SkitterDoctrinePatches.ResetSessionState();
+        }
+    }
+
+    [HarmonyPatch(typeof(PlatoonEventsController), nameof(PlatoonEventsController.OnCommandsCleared))]
+    internal static class Patch_Xo_PlatoonEventsController_OnCommandsCleared
+    {
+        private static void Postfix(PlatoonEventsController __instance)
+        {
+            FlankScreenController ctrl = FlankScreenController.Instance;
+            if (ctrl == null || ctrl.ActiveScreenedCount == 0 || __instance == null)
+                return;
+
+            PlatoonCore plt = __instance.platoon;
+            if (plt != null && plt.isPlayerPlatoon && !SopOrderScope.IsIssuing)
+            {
+                ctrl.NotifyOrderIssued(plt, isInternalSopOrder: false);
+            }
+        }
+    }
+
+    [HarmonyPatch(typeof(SessionMenuUserAction), "ProcessEscape")]
+    internal static class Patch_Xo_SessionMenuUserAction_ProcessEscape
+    {
+        private static bool Prefix()
+        {
+            return !FlankScreenController.ShouldConsumeBattleEscape();
         }
     }
 }

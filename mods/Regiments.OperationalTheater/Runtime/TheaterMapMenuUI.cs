@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using birdseye.Fadeables;
+using birdseye.Regiments.Menu.GUI;
 using birdseye.Regiments.Menu.GUI.CampaignMenu;
+using HarmonyLib;
 using UnityEngine;
 
 namespace Regiments.OperationalTheater
@@ -19,6 +21,7 @@ namespace Regiments.OperationalTheater
         private bool _isMapOpen;
         private int _selectedSectorId = -1;
         private Vector2 _dossierScroll;
+        private static int _lastEscapeConsumedFrame = -1;
 
         private bool _stylesReady;
         private Texture2D _texBgPanel;
@@ -28,6 +31,10 @@ namespace Regiments.OperationalTheater
         private Texture2D _texButtonNormal;
         private Texture2D _texButtonHover;
         private Texture2D _texPixel;
+        private Texture2D _mapRoadsTex;
+        private int _cachedMapTexW;
+        private int _cachedMapTexH;
+        private int _cachedMapStateHash;
 
         private GUIStyle _styleHeader;
         private GUIStyle _styleSubheader;
@@ -65,6 +72,7 @@ namespace Regiments.OperationalTheater
             DestroyTex(ref _texButtonNormal);
             DestroyTex(ref _texButtonHover);
             DestroyTex(ref _texPixel);
+            DestroyTex(ref _mapRoadsTex);
         }
 
         private static void DestroyTex(ref Texture2D tex)
@@ -149,7 +157,23 @@ namespace Regiments.OperationalTheater
             else if (_isMapOpen && Input.GetKeyDown(KeyCode.Escape))
             {
                 _isMapOpen = false;
+                _lastEscapeConsumedFrame = Time.frameCount;
             }
+        }
+
+        internal static bool ShouldConsumeMenuEscape()
+        {
+            if (_lastEscapeConsumedFrame == Time.frameCount)
+                return true;
+
+            if (Input.GetKeyDown(KeyCode.Escape) && Instance != null && Instance._isMapOpen && IsProcOpMenuActive())
+            {
+                Instance._isMapOpen = false;
+                _lastEscapeConsumedFrame = Time.frameCount;
+                return true;
+            }
+
+            return false;
         }
 
         private void OnGUI()
@@ -159,7 +183,7 @@ namespace Regiments.OperationalTheater
 
             EnsureStyles();
 
-            float uiScale = Mathf.Clamp(Screen.height / 1080f, 1.0f, 2.5f);
+            float uiScale = Mathf.Clamp(Screen.height / 1080f, 0.5f, 2.5f);
             float viewW = Screen.width / uiScale;
             float viewH = Screen.height / uiScale;
             Matrix4x4 prevGuiMatrix = GUI.matrix;
@@ -240,53 +264,30 @@ namespace Regiments.OperationalTheater
             DrawFilledRect(mapRect, _texMapCanvas);
             DrawRectBorder(mapRect, 1.5f, ColBorder);
 
-            // Tactical grid lines
-            int cols = 6;
-            int rows = 4;
-            for (int c = 1; c < cols; c++)
-            {
-                float gx = mapRect.x + (mapRect.width * c / cols);
-                DrawLine(new Vector2(gx, mapRect.y), new Vector2(gx, mapRect.yMax), ColGridLine, 1f);
-            }
-            for (int r = 1; r < rows; r++)
-            {
-                float gy = mapRect.y + (mapRect.height * r / rows);
-                DrawLine(new Vector2(mapRect.x, gy), new Vector2(mapRect.xMax, gy), ColGridLine, 1f);
-            }
-
             float padX = 52f;
             float padY = 44f;
             float innerW = Mathf.Max(100f, mapRect.width - padX * 2f);
             float innerH = Mathf.Max(100f, mapRect.height - padY * 2f);
 
-            // Autobahn / highway supply edges (draw undirected edge once for a < b)
-            List<TheaterSectorNode> sectors = campaign.Sectors;
-            for (int i = 0; i < sectors.Count; i++)
+            // Procedural Texture2D rasterizer for grid + highway lines (100% immune to GUI.matrix scaling/pivot drift)
+            int texW = Mathf.Clamp(Mathf.RoundToInt(mapRect.width), 64, 2048);
+            int texH = Mathf.Clamp(Mathf.RoundToInt(mapRect.height), 64, 2048);
+            int stateHash = ComputeMapStateHash(campaign);
+            if (_mapRoadsTex == null || _cachedMapTexW != texW || _cachedMapTexH != texH || _cachedMapStateHash != stateHash)
             {
-                TheaterSectorNode a = sectors[i];
-                Vector2 posA = new Vector2(mapRect.x + padX + a.MapX * innerW, mapRect.y + padY + a.MapY * innerH);
-                for (int n = 0; n < a.NeighborIds.Count; n++)
-                {
-                    int j = a.NeighborIds[n];
-                    if (j <= i || j < 0 || j >= sectors.Count)
-                        continue;
+                RebuildMapRoadsTexture(texW, texH, campaign);
+                _cachedMapTexW = texW;
+                _cachedMapTexH = texH;
+                _cachedMapStateHash = stateHash;
+            }
 
-                    TheaterSectorNode b = sectors[j];
-                    Vector2 posB = new Vector2(mapRect.x + padX + b.MapX * innerW, mapRect.y + padY + b.MapY * innerH);
-
-                    Color edgeCol = new Color(0.50f, 0.56f, 0.58f, 0.65f);
-                    if (a.Control == eSectorControl.Player && b.Control == eSectorControl.Player)
-                        edgeCol = new Color(0.28f, 0.62f, 0.92f, 0.72f);
-                    else if (a.Control == eSectorControl.Enemy && b.Control == eSectorControl.Enemy)
-                        edgeCol = new Color(0.86f, 0.30f, 0.28f, 0.72f);
-                    else if (a.Control == eSectorControl.Contested || b.Control == eSectorControl.Contested)
-                        edgeCol = new Color(0.92f, 0.72f, 0.24f, 0.75f);
-
-                    DrawLine(posA, posB, edgeCol, 2.2f);
-                }
+            if (_mapRoadsTex != null)
+            {
+                GUI.DrawTexture(mapRect, _mapRoadsTex);
             }
 
             // Sector nodes
+            List<TheaterSectorNode> sectors = campaign.Sectors;
             for (int i = 0; i < sectors.Count; i++)
             {
                 TheaterSectorNode s = sectors[i];
@@ -538,29 +539,186 @@ namespace Regiments.OperationalTheater
             DrawColoredRect(new Rect(rect.xMax - thickness, rect.y, thickness, rect.height), color);
         }
 
-        private void DrawLine(Vector2 a, Vector2 b, Color color, float width)
+        private static int ComputeMapStateHash(TheaterCampaignState campaign)
         {
-            if (_texPixel == null)
+            unchecked
+            {
+                int hash = 17;
+                hash = hash * 31 + campaign.RngSeed;
+                hash = hash * 31 + campaign.CurrentPhaseIndex;
+                hash = hash * 31 + campaign.ActiveSectorId;
+                List<TheaterSectorNode> sectors = campaign.Sectors;
+                if (sectors != null)
+                {
+                    hash = hash * 31 + sectors.Count;
+                    for (int i = 0; i < sectors.Count; i++)
+                    {
+                        TheaterSectorNode s = sectors[i];
+                        hash = hash * 31 + s.Id;
+                        hash = hash * 31 + (int)s.Control;
+                        hash = hash * 31 + Mathf.RoundToInt(s.MapX * 1000f);
+                        hash = hash * 31 + Mathf.RoundToInt(s.MapY * 1000f);
+                        hash = hash * 31 + (s.NeighborIds != null ? s.NeighborIds.Count : 0);
+                    }
+                }
+                return hash;
+            }
+        }
+
+        private void RebuildMapRoadsTexture(int texW, int texH, TheaterCampaignState campaign)
+        {
+            if (_mapRoadsTex == null || _mapRoadsTex.width != texW || _mapRoadsTex.height != texH)
+            {
+                DestroyTex(ref _mapRoadsTex);
+                _mapRoadsTex = new Texture2D(texW, texH, TextureFormat.RGBA32, false)
+                {
+                    filterMode = FilterMode.Bilinear,
+                    wrapMode = TextureWrapMode.Clamp,
+                    hideFlags = HideFlags.HideAndDontSave
+                };
+            }
+
+            var pixels = new Color32[texW * texH];
+
+            // 1. Tactical 6x4 grid lines
+            const int cols = 6;
+            const int rows = 4;
+            for (int c = 1; c < cols; c++)
+            {
+                int gx = Mathf.Clamp(Mathf.RoundToInt(texW * (c / (float)cols)), 0, texW - 1);
+                for (int py = 0; py < texH; py++)
+                {
+                    BlendPixel(pixels, py * texW + gx, ColGridLine, ColGridLine.a);
+                }
+            }
+            for (int r = 1; r < rows; r++)
+            {
+                int gyTop = Mathf.Clamp(Mathf.RoundToInt(texH * (r / (float)rows)), 0, texH - 1);
+                int py = (texH - 1) - gyTop;
+                int rowOffset = py * texW;
+                for (int px = 0; px < texW; px++)
+                {
+                    BlendPixel(pixels, rowOffset + px, ColGridLine, ColGridLine.a);
+                }
+            }
+
+            // 2. Autobahn / highway supply edges (undirected, a < b)
+            float padX = 52f;
+            float padY = 44f;
+            float innerW = Mathf.Max(100f, texW - padX * 2f);
+            float innerH = Mathf.Max(100f, texH - padY * 2f);
+
+            List<TheaterSectorNode> sectors = campaign.Sectors;
+            for (int i = 0; i < sectors.Count; i++)
+            {
+                TheaterSectorNode a = sectors[i];
+                float ax = padX + a.MapX * innerW;
+                float ay = padY + a.MapY * innerH;
+                for (int n = 0; n < a.NeighborIds.Count; n++)
+                {
+                    int j = a.NeighborIds[n];
+                    if (j <= i || j < 0 || j >= sectors.Count)
+                        continue;
+
+                    TheaterSectorNode b = sectors[j];
+                    float bx = padX + b.MapX * innerW;
+                    float by = padY + b.MapY * innerH;
+
+                    Color edgeCol = new Color(0.50f, 0.56f, 0.58f, 0.72f);
+                    if (a.Control == eSectorControl.Player && b.Control == eSectorControl.Player)
+                        edgeCol = new Color(0.28f, 0.62f, 0.92f, 0.80f);
+                    else if (a.Control == eSectorControl.Enemy && b.Control == eSectorControl.Enemy)
+                        edgeCol = new Color(0.86f, 0.30f, 0.28f, 0.80f);
+                    else if (a.Control == eSectorControl.Contested || b.Control == eSectorControl.Contested)
+                        edgeCol = new Color(0.92f, 0.72f, 0.24f, 0.84f);
+
+                    RasterizeAaLine(pixels, texW, texH, ax, ay, bx, by, edgeCol, halfWidth: 1.25f);
+                }
+            }
+
+            _mapRoadsTex.SetPixels32(pixels);
+            _mapRoadsTex.Apply(false, false);
+        }
+
+        private static void RasterizeAaLine(
+            Color32[] pixels,
+            int texW,
+            int texH,
+            float ax,
+            float ay,
+            float bx,
+            float by,
+            Color color,
+            float halfWidth)
+        {
+            float dx = bx - ax;
+            float dy = by - ay;
+            float lenSq = dx * dx + dy * dy;
+            if (lenSq < 0.25f)
                 return;
 
-            Vector2 delta = b - a;
-            float len = delta.magnitude;
-            if (len < 0.5f)
+            float invLenSq = 1f / lenSq;
+            float aaEdge = halfWidth + 0.85f;
+            int minX = Mathf.Clamp(Mathf.FloorToInt(Mathf.Min(ax, bx) - aaEdge), 0, texW - 1);
+            int maxX = Mathf.Clamp(Mathf.CeilToInt(Mathf.Max(ax, bx) + aaEdge), 0, texW - 1);
+            int minY = Mathf.Clamp(Mathf.FloorToInt(Mathf.Min(ay, by) - aaEdge), 0, texH - 1);
+            int maxY = Mathf.Clamp(Mathf.CeilToInt(Mathf.Max(ay, by) + aaEdge), 0, texH - 1);
+
+            for (int ly = minY; ly <= maxY; ly++)
+            {
+                int py = (texH - 1) - ly;
+                int rowOffset = py * texW;
+                float pyDiff = ly - ay;
+
+                for (int lx = minX; lx <= maxX; lx++)
+                {
+                    float pxDiff = lx - ax;
+                    float t = Mathf.Clamp01((pxDiff * dx + pyDiff * dy) * invLenSq);
+                    float cx = ax + dx * t;
+                    float cy = ay + dy * t;
+                    float dist = Mathf.Sqrt((lx - cx) * (lx - cx) + (ly - cy) * (ly - cy));
+                    if (dist >= aaEdge)
+                        continue;
+
+                    float coverage = dist <= halfWidth
+                        ? 1f
+                        : Mathf.Clamp01((aaEdge - dist) / (aaEdge - halfWidth));
+                    float alpha = color.a * coverage;
+                    if (alpha > 0.004f)
+                    {
+                        BlendPixel(pixels, rowOffset + lx, color, alpha);
+                    }
+                }
+            }
+        }
+
+        private static void BlendPixel(Color32[] pixels, int idx, Color src, float srcA)
+        {
+            Color32 dst = pixels[idx];
+            float dstA = dst.a / 255f;
+            float outA = srcA + dstA * (1f - srcA);
+            if (outA <= 0.001f)
                 return;
 
-            float angle = Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg;
-            Matrix4x4 prevMatrix = GUI.matrix;
-            Color prevColor = GUI.color;
+            float invOutA = 1f / outA;
+            float r = (src.r * srcA + (dst.r / 255f) * dstA * (1f - srcA)) * invOutA;
+            float g = (src.g * srcA + (dst.g / 255f) * dstA * (1f - srcA)) * invOutA;
+            float b = (src.b * srcA + (dst.b / 255f) * dstA * (1f - srcA)) * invOutA;
 
-            GUI.color = color;
-            GUI.matrix = prevMatrix * Matrix4x4.TRS(
-                new Vector3(a.x, a.y, 0f),
-                Quaternion.Euler(0f, 0f, angle),
-                Vector3.one);
-            GUI.DrawTexture(new Rect(0f, -width * 0.5f, len, width), _texPixel);
+            pixels[idx] = new Color32(
+                (byte)Mathf.Clamp(Mathf.RoundToInt(r * 255f), 0, 255),
+                (byte)Mathf.Clamp(Mathf.RoundToInt(g * 255f), 0, 255),
+                (byte)Mathf.Clamp(Mathf.RoundToInt(b * 255f), 0, 255),
+                (byte)Mathf.Clamp(Mathf.RoundToInt(outA * 255f), 0, 255));
+        }
+    }
 
-            GUI.matrix = prevMatrix;
-            GUI.color = prevColor;
+    [HarmonyPatch(typeof(ESCKeyListener), "ListenForESC")]
+    internal static class Patch_Theater_ESCKeyListener_ListenForESC
+    {
+        private static bool Prefix()
+        {
+            return !TheaterMapMenuUI.ShouldConsumeMenuEscape();
         }
     }
 }

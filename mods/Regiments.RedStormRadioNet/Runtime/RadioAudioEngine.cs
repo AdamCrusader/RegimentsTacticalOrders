@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
+using HarmonyLib;
 using UnityEngine;
 using UnityEngine.Audio;
 using UnityEngine.Networking;
@@ -85,7 +86,8 @@ namespace Regiments.RedStormRadioNet
 
         private ActiveTickerDisplay _activeTicker;
         private bool _isSettingsPanelOpen;
-        private Rect _panelRect = new Rect(22f, 122f, 476f, 432f);
+        private static int _lastEscapeConsumedFrame = -1;
+        private Rect _panelRect = new Rect(18f, 272f, 440f, 410f);
 
         // Cached IMGUI resources
         private Texture2D _whiteTex;
@@ -311,6 +313,26 @@ namespace Regiments.RedStormRadioNet
 
         private void HandleHotkeys()
         {
+            if (!GameQueries.isInScene || !GameQueries.isSceneSetupDone)
+                return;
+
+            if (GameController.active != null && GameController.active.isEndOfSession)
+            {
+                if (_isSettingsPanelOpen)
+                    _isSettingsPanelOpen = false;
+                return;
+            }
+
+            if (_isSettingsPanelOpen && Input.GetKeyDown(KeyCode.Escape))
+            {
+                _isSettingsPanelOpen = false;
+                _lastEscapeConsumedFrame = Time.frameCount;
+                return;
+            }
+
+            if (InputStateController.active != null && InputStateController.active.isInputDisabled)
+                return;
+
             KeyCode key = RadioNetPlugin.SettingsPanelHotkey != null
                 ? RadioNetPlugin.SettingsPanelHotkey.Value
                 : KeyCode.F9;
@@ -332,6 +354,21 @@ namespace Regiments.RedStormRadioNet
             {
                 _isSettingsPanelOpen = !_isSettingsPanelOpen;
             }
+        }
+
+        internal static bool ShouldConsumeBattleEscape()
+        {
+            if (_lastEscapeConsumedFrame == Time.frameCount)
+                return true;
+
+            if (Instance != null && Instance._isSettingsPanelOpen)
+            {
+                Instance._isSettingsPanelOpen = false;
+                _lastEscapeConsumedFrame = Time.frameCount;
+                return true;
+            }
+
+            return false;
         }
 
         public void ToggleMute()
@@ -1002,21 +1039,39 @@ namespace Regiments.RedStormRadioNet
 
             bool showTicker = (RadioNetPlugin.ShowVhfTicker == null || RadioNetPlugin.ShowVhfTicker.Value)
                 || _activeTicker.IsStatusToast;
+            bool drawTicker = _activeTicker.IsVisible && showTicker;
+            bool drawPanel = _isSettingsPanelOpen;
 
-            if (_activeTicker.IsVisible && showTicker)
+            if (!drawTicker && !drawPanel)
+                return;
+
+            EnsureGuiStyles();
+
+            float uiScale = Mathf.Clamp(Screen.height / 1080f, 0.5f, 2.5f);
+            float vw = Screen.width / uiScale;
+            float vh = Screen.height / uiScale;
+            Matrix4x4 prevMatrix = GUI.matrix;
+            GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(uiScale, uiScale, 1f));
+
+            try
             {
-                EnsureGuiStyles();
-                DrawGreenPhosphorVhfTicker();
+                if (drawTicker)
+                {
+                    DrawGreenPhosphorVhfTicker(vw);
+                }
+
+                if (drawPanel)
+                {
+                    DrawF9RadioNetSettingsPanel(vw, vh);
+                }
             }
-
-            if (_isSettingsPanelOpen)
+            finally
             {
-                EnsureGuiStyles();
-                DrawF9RadioNetSettingsPanel();
+                GUI.matrix = prevMatrix;
             }
         }
 
-        private void DrawGreenPhosphorVhfTicker()
+        private void DrawGreenPhosphorVhfTicker(float vw)
         {
             float now = Time.unscaledTime;
             float age = Mathf.Max(0f, now - _activeTicker.ShownAtUnscaledSec);
@@ -1028,8 +1083,8 @@ namespace Regiments.RedStormRadioNet
             if (alpha <= 0.01f)
                 return;
 
-            float width = Mathf.Clamp(Screen.width * 0.38f, 440f, 640f);
-            var barRect = new Rect(18f, 74f, width, 34f);
+            float tickerW = Mathf.Clamp(vw * 0.36f, 460f, 640f);
+            var barRect = new Rect((vw - tickerW) * 0.5f, 78f, tickerW, 34f);
 
             Color bgCol = new Color(0.035f, 0.070f, 0.045f, 0.88f * alpha);
             Color borderCol = _activeTicker.IsCriticalAlert
@@ -1074,10 +1129,10 @@ namespace Regiments.RedStormRadioNet
             GUI.color = prevGuiColor;
         }
 
-        private void DrawF9RadioNetSettingsPanel()
+        private void DrawF9RadioNetSettingsPanel(float vw, float vh)
         {
-            _panelRect.x = Mathf.Clamp(_panelRect.x, 8f, Mathf.Max(8f, Screen.width - _panelRect.width - 8f));
-            _panelRect.y = Mathf.Clamp(_panelRect.y, 8f, Mathf.Max(8f, Screen.height - _panelRect.height - 8f));
+            _panelRect.x = Mathf.Clamp(_panelRect.x, 8f, Mathf.Max(8f, vw - _panelRect.width - 8f));
+            _panelRect.y = Mathf.Clamp(_panelRect.y, 8f, Mathf.Max(8f, vh - _panelRect.height - 8f));
 
             DrawSolidRect(_panelRect, new Color(0.035f, 0.062f, 0.044f, 0.95f));
             DrawBorderRect(_panelRect, new Color(0.28f, 0.92f, 0.48f, 0.88f), 1.5f);
@@ -1154,7 +1209,7 @@ namespace Regiments.RedStormRadioNet
 
             // Row 3: Ticker Hold Duration Slider (2.0s .. 12.0s)
             float hold = RadioNetPlugin.TickerHoldSeconds != null ? RadioNetPlugin.TickerHoldSeconds.Value : 5.5f;
-            GUI.Label(new Rect(x, y, 185f, 20f), $"Ticker Hold: {hold:0.1}s", _panelLabelStyle);
+            GUI.Label(new Rect(x, y, 185f, 20f), $"Ticker Hold: {hold:F1}s", _panelLabelStyle);
             float nextHold = GUI.HorizontalSlider(new Rect(x + 190f, y + 5f, w - 190f, 18f), hold, 2.0f, 12.0f);
             if (RadioNetPlugin.TickerHoldSeconds != null && Mathf.Abs(nextHold - hold) > 0.05f)
             {
@@ -1298,6 +1353,15 @@ namespace Regiments.RedStormRadioNet
             DrawSolidRect(new Rect(rect.x, rect.yMax - thickness, rect.width, thickness), color);
             DrawSolidRect(new Rect(rect.x, rect.y, thickness, rect.height), color);
             DrawSolidRect(new Rect(rect.xMax - thickness, rect.y, thickness, rect.height), color);
+        }
+    }
+
+    [HarmonyPatch(typeof(SessionMenuUserAction), "ProcessEscape")]
+    internal static class Patch_RadioNet_SessionMenuUserAction_ProcessEscape
+    {
+        private static bool Prefix()
+        {
+            return !RadioAudioEngine.ShouldConsumeBattleEscape();
         }
     }
 }

@@ -23,7 +23,7 @@ namespace Regiments.OperationalTheater
         public const string PluginName = "Regiments Operational Theater";
         public const string PluginVersion = "1.0.0";
 
-        internal const int ExpectedHarmonyHookCount = 10;
+        internal const int ExpectedHarmonyHookCount = 11;
 
         public static TheaterPlugin Instance { get; private set; }
         public static ManualLogSource Log { get; private set; }

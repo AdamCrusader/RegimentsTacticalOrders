@@ -217,6 +217,16 @@ namespace Regiments.BlackBoxTacView
 
         private void HandleHotkeys()
         {
+            if (IsTacViewActive && Input.GetKeyDown(KeyCode.Escape))
+            {
+                _lastEscapeConsumedFrame = Time.frameCount;
+                ExitTacView(replayDeferredUnload: true);
+                return;
+            }
+
+            if (!IsTacViewActive && InputStateController.active != null && InputStateController.active.isInputDisabled)
+                return;
+
             KeyCode tacKey = BlackBoxPlugin.TacViewHotkey != null ? BlackBoxPlugin.TacViewHotkey.Value : KeyCode.F7;
             KeyCode reelKey = BlackBoxPlugin.NewsreelHotkey != null ? BlackBoxPlugin.NewsreelHotkey.Value : KeyCode.F7;
 
@@ -255,12 +265,6 @@ namespace Regiments.BlackBoxTacView
                     }
                     return;
                 }
-            }
-
-            if (IsTacViewActive && Input.GetKeyDown(KeyCode.Escape))
-            {
-                _lastEscapeConsumedFrame = Time.frameCount;
-                ExitTacView(replayDeferredUnload: true);
             }
         }
 
@@ -363,7 +367,7 @@ namespace Regiments.BlackBoxTacView
             Update3DWorldMarkersAndBallisticLines();
 
             BlackBoxPlugin.Log?.LogInfo(
-                $"[{BlackBoxPlugin.PluginName}] Entered 3D TacView (mode={(endOfBattle ? "PostBattle-TwoSided" : "MidBattle-FoWSafe")}, span={_timelineMaxSec:0.1f}s, chunks={_activeChunks.Count}, events={_timelineEvents.Count}).");
+                $"[{BlackBoxPlugin.PluginName}] Entered 3D TacView (mode={(endOfBattle ? "PostBattle-TwoSided" : "MidBattle-FoWSafe")}, span={_timelineMaxSec:F1}s, chunks={_activeChunks.Count}, events={_timelineEvents.Count}).");
 
             if (startNewsreel)
             {
@@ -451,7 +455,7 @@ namespace Regiments.BlackBoxTacView
             Update3DWorldMarkersAndBallisticLines();
 
             BlackBoxPlugin.Log?.LogInfo(
-                $"[{BlackBoxPlugin.PluginName}] Started 1989 VHS Newsreel ({_newsreelCuts.Count} world-space cuts, planned={_newsreelTotalPlannedSec:0.1f}s).");
+                $"[{BlackBoxPlugin.PluginName}] Started 1989 VHS Newsreel ({_newsreelCuts.Count} world-space cuts, planned={_newsreelTotalPlannedSec:F1}s).");
         }
 
         private void StopNewsreelKeepTacView()

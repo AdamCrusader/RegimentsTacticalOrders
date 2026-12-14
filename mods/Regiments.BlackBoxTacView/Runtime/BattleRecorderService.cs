@@ -274,7 +274,7 @@ namespace Regiments.BlackBoxTacView
             if (_isSessionRecording)
             {
                 BlackBoxPlugin.Log?.LogInfo(
-                    $"[{BlackBoxPlugin.PluginName}] Closed replay ({reason}): chunks={_flushedChunks.Count}, duration={_battleTimeSec:0.1f}s, file={_activeReplayFilePath ?? "in-memory"}");
+                    $"[{BlackBoxPlugin.PluginName}] Closed replay ({reason}): chunks={_flushedChunks.Count}, duration={_battleTimeSec:F1}s, file={_activeReplayFilePath ?? "in-memory"}");
             }
 
             _isSessionRecording = false;

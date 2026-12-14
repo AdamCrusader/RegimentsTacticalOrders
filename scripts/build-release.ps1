@@ -370,10 +370,18 @@ try {
         $SetupHash = (Get-FileHash -Path $SetupExe -Algorithm SHA256).Hash.ToLowerInvariant()
         $AllInOneHash = (Get-FileHash -Path $AllInOneZip -Algorithm SHA256).Hash.ToLowerInvariant()
         $PluginOnlyHash = (Get-FileHash -Path $PluginOnlyZip -Algorithm SHA256).Hash.ToLowerInvariant()
+        $BbAllInOneHash = (Get-FileHash -Path $BbAllInOneZip -Algorithm SHA256).Hash.ToLowerInvariant()
+        $BbPluginOnlyHash = (Get-FileHash -Path $BbPluginOnlyZip -Algorithm SHA256).Hash.ToLowerInvariant()
+        $RnAllInOneHash = (Get-FileHash -Path $RnAllInOneZip -Algorithm SHA256).Hash.ToLowerInvariant()
+        $RnPluginOnlyHash = (Get-FileHash -Path $RnPluginOnlyZip -Algorithm SHA256).Hash.ToLowerInvariant()
+        $XoAllInOneHash = (Get-FileHash -Path $XoAllInOneZip -Algorithm SHA256).Hash.ToLowerInvariant()
+        $XoPluginOnlyHash = (Get-FileHash -Path $XoPluginOnlyZip -Algorithm SHA256).Hash.ToLowerInvariant()
+        $OtAllInOneHash = (Get-FileHash -Path $OtAllInOneZip -Algorithm SHA256).Hash.ToLowerInvariant()
+        $OtPluginOnlyHash = (Get-FileHash -Path $OtPluginOnlyZip -Algorithm SHA256).Hash.ToLowerInvariant()
 
         $ReleaseNotesPath = Join-Path $ReleaseDir "release_notes_v${Version}.md"
         $ReleaseNotesTemplate = @'
-## Regiments Tactical Orders & NATO Vision Overlay `v__VERSION__`
+## Regiments Tactical Orders `v__VERSION__` (AirLand Battle) & Winds-of-Change Mod Suite
 
 ### Pick How You Want to Install (No Mod Manager or Separate BepInEx Download Needed!)
 
@@ -392,16 +400,34 @@ try {
 
 ---
 
-### Quick In-Game Controls (`v__VERSION__`)
+### Quick In-Game Controls — `RegimentsTacticalOrders v__VERSION__` (AirLand Battle)
+- **`N` (or Right-Click Unload Button):** **Helicopter Air-Assault NOE Insertion** — plots a treetop nap-of-the-earth route around spotted AA kill-zones to a defilade LZ, supports optional smoke-bloom sync, hot-aborts on surprise AA (`>=45%` suppression), auto-launches dismounted infantry onto the objective, and splices masked NOE egress into `HeloRetreatCommand`.
+- **`;` (Semicolon):** **300m Road-March Convoy & Under-Actual-Fire Scatter** — spaces multi-platoon columns at `300m` intervals along leader breadcrumbs and triggers immediate `+/-135m` off-road flank scatter facing incoming fire on real hits or `underFireStatus`.
+- **`M` (Toggle / `Alt` on Illumination TacAid):** **Night / Fog / Flare-Aware 3D Vision Contours & Backlight Flare Aim-Snap** — attenuates dark vision, expands backlit sight into active flare pools, and offsets Illumination flares `~200m` behind spotted enemies while protecting friendly stealth.
+- **`Y` (Dedicated AA Batteries):** **AA No-Escape Ambush Discipline (`78%` WEZ / `105%` Re-Hold)** — automatically holds fire on pure SHORAD/SPAAG/SAM selections until hostile aircraft/helicopters enter the no-escape envelope (or ground threats close within `900m`).
 - **`U` (Tap / Hold):** Cycle NATO Tactical Vision & Threat Map (`Off -> Friendly Blind Spots -> Enemy Kill-Zones -> Combined Map`), or **Hold `U`** while Off to momentarily peek.
-- **`Shift + U` / `F8` / Right-Click Overlay Button:** Live Visual, Style & Tactical UX Options Panel (`Subtle`, `Bold NATO`, `Lines+Ticks`, `Soft Wash`).
+- **`Shift + U` / `F8` / Right-Click Overlay Button:** Live Visual, Style & Tactical UX Options Panel (`Subtle`, `Bold NATO`, `Lines+Ticks`, `Soft Wash`) + live Keybinds tab & native `Esc -> Settings -> Controls` integration.
 - **`G` / `J` (or Right-Click `G` Button):** **Spot & Pull Back (`G`)** or **Masked Move (`J`)** dead-ground/forest route plotter around spotted enemy kill-zones (`Alt+Click` = Attack-Move).
-- **`Y` / `Alt + Y` (or Right-Click `Y` Button):** **Shoot & Scoot (`Y`)** for combat units; **Fire & Displace (`Y`)** auto-scoot toggle for indirect artillery; **Multi-Platoon Bounding Overwatch (`Alt+Y` / Right-Click `Y`)** for `2+` combat platoons.
+- **`Y` / `H` / `Alt + Y` (or Right-Click `Y` Button):** **Shoot & Scoot (`Y`)** for combat units; **Fire & Displace (`Y`)** auto-scoot toggle for indirect artillery; **Multi-Platoon Bounding Overwatch (`H` / `Alt+Y` / Right-Click `Y`)** for `2+` combat platoons.
 - **`Alt + Click` (while plotting `Y` or `G`):** Snap destination to the exact Hull-Down Military Firing Crest.
 - **`L` (or `Alt` with Attack-Move near active strike ring):** **Time-on-Target (TOT) Sync** — holds assault units in cover to hit Smoke bloom (`T_impact + 4s`) or cross the HE Blast Safe Line after friendly shells finish (`T_salvoEnd + 2s`).
 - **`K` (or Right-Click Retreat Button):** **Resupply & Return** — saves frontline post, safely disengages to nearest active on-map `RefitZone`, tracks moving Supply Trucks, and pops a 1-click Return Pill when refitted.
 - **`[` / `]` / `\` & `` ` `` (Tilde):** Tactical Slow-Mo (`0.50x` / `0.75x`, `\` 1-key toggle) and clickable **Off-Screen Crisis Alert Pills**.
 - **Click / `Alt+Hover` Enemy, Passive Recon & `C` (LOS Tool):** Single-enemy 3D Gun/ATGM/AA threat envelopes + range-delta badge, unspotted Counter-Battery CEP ellipses & `1,600m` ATGM bearing wedges, and selected unit ranges carried onto `C`.
+
+---
+
+### Standalone Companion Mods — Winds-of-Change Suite (100% Binary-Independent)
+Each companion mod can be installed independently (either `AllInOne.zip` with BepInEx bundled, or `PluginOnly.zip` into an existing `BepInEx\plugins\` folder):
+
+1. **`RegimentsBlackBoxTacView` (`v__BB_VERSION__`) — `F7` 3D Black-Box TacView & `Shift+F7` 1989 VHS Newsreel**
+   - 10 Hz chunked `.rbb` tactical battle recorder, mid-battle FoW-safe & post-battle two-sided 3D timeline scrubber, ballistic arc replay, and automated 1989 VHS combat highlight reel.
+2. **`RegimentsRedStormRadioNet` (`v__RN_VERSION__`) — `F9` VHF Radio Net Settings & `Shift+F9` Instant Mute**
+   - 11-nationality Cold War brevity radio net with anti-fatigue priority scheduler (`4.5s` silence gap, `25s` cooldown), 60 Hz SmoothStep music/ambience ducking, green-phosphor VHF Comms Ticker, and optional external voice pack streaming (`BepInEx/plugins/RedStormRadioNet/packs/`).
+3. **`RegimentsXODoctrineAI` (`v__XO_VERSION__`) — `F6` Flank Screen & Survive SOP + `Shift+F6` Enemy SkitterAI Doctrine**
+   - Hands-free FoW-safe flank screen SOP (3D 120-degree teal forward arcs, auto-smoke & `180m` defilade reverse, sole cap-zone hold guard, instant detach on manual orders) plus toggleable **Soviet Deep Battle** / **NATO Active Defense** / **Vanilla** enemy AI doctrines.
+4. **`RegimentsOperationalTheater` (`v__OT_VERSION__`) — `Tab` (War Paths Menu) 1989 Operational Theater Map**
+   - 18-sector connected Autobahn theater map for War Paths (ProcOp) campaigns, biome-synced phase sectors, anti-snowball 1-card battle modifiers (`0.80x–1.20x` supply), and persistent 11-nationality platoon commander dossiers in non-invasive sidecar JSON saves.
 
 ---
 
@@ -411,12 +437,32 @@ try {
 | `RegimentsTacticalOrders_v__VERSION___Setup.exe` | `__SETUP_HASH__` |
 | `RegimentsTacticalOrders_v__VERSION___AllInOne.zip` | `__ALLINONE_HASH__` |
 | `RegimentsTacticalOrders_v__VERSION___PluginOnly.zip` | `__PLUGINONLY_HASH__` |
+| `RegimentsBlackBoxTacView_v__BB_VERSION___AllInOne.zip` | `__BB_ALLINONE_HASH__` |
+| `RegimentsBlackBoxTacView_v__BB_VERSION___PluginOnly.zip` | `__BB_PLUGINONLY_HASH__` |
+| `RegimentsRedStormRadioNet_v__RN_VERSION___AllInOne.zip` | `__RN_ALLINONE_HASH__` |
+| `RegimentsRedStormRadioNet_v__RN_VERSION___PluginOnly.zip` | `__RN_PLUGINONLY_HASH__` |
+| `RegimentsXODoctrineAI_v__XO_VERSION___AllInOne.zip` | `__XO_ALLINONE_HASH__` |
+| `RegimentsXODoctrineAI_v__XO_VERSION___PluginOnly.zip` | `__XO_PLUGINONLY_HASH__` |
+| `RegimentsOperationalTheater_v__OT_VERSION___AllInOne.zip` | `__OT_ALLINONE_HASH__` |
+| `RegimentsOperationalTheater_v__OT_VERSION___PluginOnly.zip` | `__OT_PLUGINONLY_HASH__` |
 '@
         $ReleaseNotes = $ReleaseNotesTemplate.
             Replace('__VERSION__', $Version).
+            Replace('__BB_VERSION__', $BlackBoxVersion).
+            Replace('__RN_VERSION__', $RadioNetVersion).
+            Replace('__XO_VERSION__', $XoDoctrineVersion).
+            Replace('__OT_VERSION__', $TheaterVersion).
             Replace('__SETUP_HASH__', $SetupHash).
             Replace('__ALLINONE_HASH__', $AllInOneHash).
-            Replace('__PLUGINONLY_HASH__', $PluginOnlyHash)
+            Replace('__PLUGINONLY_HASH__', $PluginOnlyHash).
+            Replace('__BB_ALLINONE_HASH__', $BbAllInOneHash).
+            Replace('__BB_PLUGINONLY_HASH__', $BbPluginOnlyHash).
+            Replace('__RN_ALLINONE_HASH__', $RnAllInOneHash).
+            Replace('__RN_PLUGINONLY_HASH__', $RnPluginOnlyHash).
+            Replace('__XO_ALLINONE_HASH__', $XoAllInOneHash).
+            Replace('__XO_PLUGINONLY_HASH__', $XoPluginOnlyHash).
+            Replace('__OT_ALLINONE_HASH__', $OtAllInOneHash).
+            Replace('__OT_PLUGINONLY_HASH__', $OtPluginOnlyHash)
         [System.IO.File]::WriteAllText($ReleaseNotesPath, $ReleaseNotes, (New-Object System.Text.UTF8Encoding($false)))
 
         # 8. End-to-End Binary Smoke Verification

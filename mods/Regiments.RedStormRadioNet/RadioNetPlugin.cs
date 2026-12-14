@@ -20,7 +20,7 @@ namespace Regiments.RedStormRadioNet
         public const string PluginName = "Regiments Red Storm Radio Net";
         public const string PluginVersion = "1.0.0";
 
-        internal const int ExpectedHarmonyHookCount = 16;
+        internal const int ExpectedHarmonyHookCount = 17;
 
         public static RadioNetPlugin Instance { get; private set; }
         public static ManualLogSource Log { get; private set; }

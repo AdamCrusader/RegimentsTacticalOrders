@@ -50,6 +50,11 @@ c:\Antigravity\RegimentsTacticalOrders\
 │   ├── AcousticBearingTracker.cs     # v2.5 (3A): ~2ns filtered unspotted Counter-Battery non-collinear CEP ellipses & 1600m ATGM wedges
 │   ├── NightIllumMath.cs             # v3.0 (1.3): Pure-C# night/fog/flare sight attenuation & ~200m Backlight Flare Aim-Snap solver
 │   └── NightIllumDirector.cs         # v3.0 (1.3): Main-thread night/fog/flare snapshotter + [M / Alt] Illumination Tactical Aid snap preview
+├── mods/                             # 100% binary-independent Winds-of-Change standalone companion plugins
+│   ├── Regiments.BlackBoxTacView/    # Phase 2A: 10 Hz .rbb recorder, F7 3D TacView scrubber & Shift+F7 1989 VHS Newsreel
+│   ├── Regiments.RedStormRadioNet/   # Phase 2B: 11-nationality VHF radio net, 60 Hz ducking, F9 panel & Shift+F9 mute
+│   ├── Regiments.XODoctrineAI/       # Phase 2C: F6 Flank Screen & Survive SOP + Shift+F6 Enemy SkitterAI Doctrine selector
+│   └── Regiments.OperationalTheater/ # Phase 2D: Tab (War Paths menu) 18-sector 1989 Theater Map, 1-card modifiers & dossiers
 ├── installer/                        # Option A: 1-Click Offline .NET 4.7.2 WinForms Setup & Uninstaller
 │   ├── RegimentsTacticalOrders.Installer.csproj
 │   ├── app.manifest                  # asInvoker (on-demand UAC relaunch) + PerMonitorV2/SystemAware DPI
@@ -59,13 +64,14 @@ c:\Antigravity\RegimentsTacticalOrders\
 │   ├── ModInstallerService.cs        # Payload extraction, byte-size verification, config preservation, safe uninstall
 │   └── InstallerForm.cs              # NATO dark-slate WinForms dialog + procedural vector window icon
 ├── tests/
-│   ├── RegimentsModSuite.Tests/      # Headless pure-C# solver & hotkey conflict test suite (20/20 tests)
+│   ├── RegimentsModSuite.Tests/      # Headless pure-C# solver & suite test runner (48+ tests across all 5 mods)
 │   └── RegimentsTacticalOrders.Installer.Tests/ # Offline net472 installer unit & integration test suite (16/16 tests)
 ├── tools/
 │   ├── verify_mod_autonomous.py      # Autonomous Tier-0 (build + unit tests + zero-cheat) & Tier-1 (clean-boot SELF-CHECK PASS)
-│   └── playtest_session.py           # Tier-2 real-input desktop playtest controller, log delta tracker & screenshot archiver
+│   ├── playtest_session.py           # Tier-2 real-input desktop playtest controller, log delta tracker & screenshot archiver
+│   └── generate_redstorm_vo_pack.py  # Optional offline Breeze TTS / VHF bandpass voice-pack generator for RedStormRadioNet
 ├── scripts/
-│   └── build-release.ps1             # Verifies BepInEx SHA-256, runs tests, builds Setup.exe + zips + smoke tests
+│   └── build-release.ps1             # Verifies BepInEx SHA-256, runs tests, builds all 5 mods + Setup.exe + zips + smoke tests
 ├── docs/
 │   ├── images/                       # Showcase captures (01..06)
 │   ├── listings/                     # Ready-to-paste copy: nexusmods.bbcode, moddb.md, steam_guide.bbcode
@@ -132,14 +138,14 @@ Key decompiled *Regiments* (`MainAssembly.dll`) files in `decompiled/` (`105+` c
 ## 4. Installer & Release Packaging Architecture
 
 ### 4.1 Dual Player Install Options
-1. **Option A (`RegimentsTacticalOrders_v3.0.0_Setup.exe`):** Standalone `.NET Framework 4.7.2` WinForms executable (`~740 KB`, zero external dependencies) embedding `BepInEx 5.4.23.6 win_x64` + `RegimentsTacticalOrders.dll` + `THIRD_PARTY_LICENSES.txt`, with Steam/GOG multi-drive discovery, on-demand UAC relaunch, exact post-install byte-size verification, config preservation, and shared-BepInEx-safe uninstallation.
-2. **Option B (`RegimentsTacticalOrders_v3.0.0_AllInOne.zip`):** Single archive with POSIX forward-slash entry paths (`New-NormalizedZip`) for Windows & Steam Deck / Linux Proton (`WINEDLLOVERRIDES="winhttp=n,b" %command%`).
-3. **Existing BepInEx Update (`RegimentsTacticalOrders_v3.0.0_PluginOnly.zip`) + `SHA256SUMS.txt` + `release_notes_v3.0.0.md`.**
+1. **Option A (`RegimentsTacticalOrders_v3.0.0_Setup.exe`):** Standalone `.NET Framework 4.7.2` WinForms executable (`~2.17 MB`, zero external dependencies) embedding `BepInEx 5.4.23.6 win_x64` + `RegimentsTacticalOrders.dll` + `THIRD_PARTY_LICENSES.txt`, with Steam/GOG multi-drive discovery, on-demand UAC relaunch, exact post-install byte-size verification, config preservation, and shared-BepInEx-safe uninstallation.
+2. **Option B (`RegimentsTacticalOrders_v3.0.0_AllInOne.zip` + 4 Standalone Companion `AllInOne.zip` archives):** Single archives with POSIX forward-slash entry paths (`New-NormalizedZip`) for Windows & Steam Deck / Linux Proton (`WINEDLLOVERRIDES="winhttp=n,b" %command%`).
+3. **Existing BepInEx Updates (`*PluginOnly.zip` for all 5 mods) + `SHA256SUMS.txt` + `release_notes_v3.0.0.md`.**
 
 ### 4.2 Everyday & Verification Commands
 
 ```powershell
-# 1. Tier-0 headless verification (Zero-Cheat Guard + Release build + 20/20 ModSuite + 16/16 Installer tests)
+# 1. Tier-0 headless verification (Zero-Cheat Guard + Release build + 48+ ModSuite + 16/16 Installer tests)
 python tools/verify_mod_autonomous.py --tier0-only
 
 # 2. Build & smoke-test full distributable Release/ artifacts (Setup.exe, AllInOne.zip, PluginOnly.zip)
