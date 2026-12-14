@@ -372,6 +372,22 @@ namespace RegimentsTacticalOrders
         private GameObject _shieldCanvasGo;
         private RectTransform _shieldPanelRect;
         private bool _showOptionsPanel;
+        private int _escapeConsumedFrame = -1;
+
+        internal static bool TryConsumeEscapeForOptionsPanel()
+        {
+            if (_instance == null)
+                return false;
+            if (_instance._escapeConsumedFrame == Time.frameCount)
+                return true;
+            if (_instance._showOptionsPanel && _instance._listeningKeybindIndex < 0)
+            {
+                _instance._showOptionsPanel = false;
+                _instance._escapeConsumedFrame = Time.frameCount;
+                return true;
+            }
+            return false;
+        }
         private float _configSaveDebounceTime = -1f;
 
         private const int MacroGrid = 16;
@@ -1093,6 +1109,13 @@ namespace RegimentsTacticalOrders
                         _listeningKeybindIndex = -1;
                     }
                 }
+                return;
+            }
+
+            if (_showOptionsPanel && _listeningKeybindIndex < 0 && Input.GetKeyDown(KeyCode.Escape))
+            {
+                _showOptionsPanel = false;
+                _escapeConsumedFrame = Time.frameCount;
                 return;
             }
 
@@ -4139,6 +4162,15 @@ namespace RegimentsTacticalOrders
                 };
                 _bannerBtnStyle.normal.textColor = new Color32(238, 183, 92, 255);
             }
+        }
+    }
+
+    [HarmonyLib.HarmonyPatch(typeof(birdseye.Regiments.UserActions.SessionMenuUserAction), "ProcessEscape")]
+    internal static class TacticalVisionOptionsEscapePatch
+    {
+        private static bool Prefix()
+        {
+            return !TacticalVisionOverlay.TryConsumeEscapeForOptionsPanel();
         }
     }
 }

@@ -195,12 +195,13 @@ namespace Regiments.OperationalTheater
                     ? TheaterPlugin.TheaterMapHotkey.Value
                     : KeyCode.Tab;
 
-                // Top-right button on active ProcOp menu screens
+                // Toggle button on active ProcOp menu screens: bottom-right when closed (clears Operation Title), top-right when map is open
                 if (TheaterPlugin.ShowMenuButton == null || TheaterPlugin.ShowMenuButton.Value)
                 {
                     float btnW = 264f;
                     float btnH = 36f;
-                    Rect btnRect = new Rect(viewW - btnW - 22f, 16f, btnW, btnH);
+                    float btnY = _isMapOpen ? 16f : (viewH - btnH - 22f);
+                    Rect btnRect = new Rect(viewW - btnW - 22f, btnY, btnW, btnH);
                     string btnLabel = _isMapOpen
                         ? $"[CLOSE THEATER MAP ({toggleKey.ToString().ToUpperInvariant()})]"
                         : $"[1989 THEATER MAP ({toggleKey.ToString().ToUpperInvariant()})]";

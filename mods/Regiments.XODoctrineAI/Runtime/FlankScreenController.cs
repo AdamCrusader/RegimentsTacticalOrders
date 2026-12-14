@@ -1054,10 +1054,10 @@ namespace Regiments.XODoctrineAI
                     cursorY += 30f;
                 }
 
-                // 4. Shift+F6 Cold War Enemy Doctrine Selector panel
+                // 4. Shift+F6 Cold War Enemy Doctrine Selector panel (top-center below clock & VHF ticker, clear of F8 on right and F9 on left)
                 if (_isDoctrinePanelOpen)
                 {
-                    DrawEnemyDoctrineSelectorPanel(vw - 324f - rightMargin, cursorY);
+                    DrawEnemyDoctrineSelectorPanel((vw - 324f) * 0.5f, 114f);
                 }
             }
             finally
